@@ -16,6 +16,7 @@ import (
 	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/parse"
 	"github.com/hightogether/geekhack-cli/internal/safetext"
+	"github.com/hightogether/geekhack-cli/internal/ui"
 )
 
 // Version of ghk.
@@ -74,6 +75,27 @@ func (e usageError) Error() string { return e.message }
 
 // Run executes a command and returns its exit code.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	args, noColor := takeNoColor(args)
+	return run(ctx, args, ui.Open(stdout, noColor), ui.Open(stderr, noColor))
+}
+
+// takeNoColor removes --no-color, which every command accepts, so that it also
+// applies to help and to usage errors.
+func takeNoColor(args []string) (rest []string, noColor bool) {
+	for i, arg := range args {
+		switch arg {
+		case "--no-color", "-no-color":
+			noColor = true
+		case "--":
+			return append(rest, args[i:]...), noColor
+		default:
+			rest = append(rest, arg)
+		}
+	}
+	return rest, noColor
+}
+
+func run(ctx context.Context, args []string, stdout, stderr ui.Stream) int {
 	err := dispatch(ctx, args, stdout, stderr)
 	if err == nil || errors.Is(err, flag.ErrHelp) {
 		if err != nil {
@@ -82,7 +104,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	}
 	// An error may quote the forum or a server.
-	fmt.Fprintln(stderr, "ghk:", safetext.Block(err.Error()))
+	fmt.Fprintln(stderr, stderr.Style.Paint("ghk:", ui.Red), safetext.Block(err.Error()))
 	code := exitCode(ctx, err)
 	if code == exitUsage {
 		fmt.Fprint(stderr, "\n"+usage)
@@ -111,7 +133,7 @@ func exitCode(ctx context.Context, err error) int {
 	return exitError
 }
 
-func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func dispatch(ctx context.Context, args []string, stdout, stderr ui.Stream) error {
 	if len(args) == 0 {
 		return usageError{"missing command"}
 	}

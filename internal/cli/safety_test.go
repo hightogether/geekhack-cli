@@ -11,6 +11,7 @@ import (
 	"github.com/hightogether/geekhack-cli/internal/archive"
 	"github.com/hightogether/geekhack-cli/internal/model"
 	"github.com/hightogether/geekhack-cli/internal/store"
+	"github.com/hightogether/geekhack-cli/internal/ui"
 	"github.com/hightogether/geekhack-cli/internal/watch"
 )
 
@@ -34,7 +35,7 @@ func TestForumTextIsCleaned(t *testing.T) {
 		Topic:       model.Topic{ID: 1, Title: hostile},
 		FilesFailed: []archive.Failure{{PostID: 2, URL: hostile, Error: hostile}},
 	}, DataDir: "data"}
-	if err := printResult(&archived, result); err != nil {
+	if err := printResult(&archived, ui.Style{}, result); err != nil {
 		t.Fatal(err)
 	}
 	wantClean(t, "archive", archived.String())
@@ -47,7 +48,7 @@ func TestForumTextIsCleaned(t *testing.T) {
 	}
 
 	var report strings.Builder
-	err := printReport(&report, watchReport{Checked: 2, Failed: 1, Topics: []watch.Result{
+	err := printReport(&report, ui.Style{}, watchReport{Checked: 2, Failed: 1, Topics: []watch.Result{
 		{TopicID: 1, Title: hostile, FirstPostEdited: &watch.Edit{Changes: []string{"text changed"}, URL: hostile},
 			NewPosts: []watch.Post{{Author: hostile, Excerpt: hostile, URL: hostile}}},
 		{TopicID: 2, Error: hostile},
@@ -58,7 +59,7 @@ func TestForumTextIsCleaned(t *testing.T) {
 	wantClean(t, "watch", report.String())
 
 	var list strings.Builder
-	if err := printWatches(&list, []store.Watch{{TopicID: 1, Title: hostile, LastError: hostile}}); err != nil {
+	if err := printWatches(&list, ui.Style{}, []store.Watch{{TopicID: 1, Title: hostile, LastError: hostile}}); err != nil {
 		t.Fatal(err)
 	}
 	wantClean(t, "watch list", list.String())

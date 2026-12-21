@@ -9,9 +9,10 @@ import (
 
 	"github.com/hightogether/geekhack-cli/internal/safetext"
 	"github.com/hightogether/geekhack-cli/internal/store"
+	"github.com/hightogether/geekhack-cli/internal/ui"
 )
 
-func runSearch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func runSearch(ctx context.Context, args []string, stdout, stderr ui.Stream) error {
 	fs := flag.NewFlagSet("search", flag.ContinueOnError)
 	dataDir := fs.String("data-dir", "", "")
 	topic := fs.String("topic", "", "")
@@ -61,15 +62,16 @@ func runSearch(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if *asJSON {
 		err = writeJSON(stdout, hits)
 	} else {
-		err = printHits(stdout, hits)
+		err = printHits(stdout, stdout.Style, hits)
 	}
 	if more {
-		fmt.Fprintf(stderr, "showing the newest %d; use --limit to see more\n", *limit)
+		note := fmt.Sprintf("showing the newest %d; use --limit to see more", *limit)
+		fmt.Fprintln(stderr, stderr.Style.Paint(note, ui.Yellow))
 	}
 	return err
 }
 
-func printHits(w io.Writer, hits []store.Hit) error {
+func printHits(w io.Writer, st ui.Style, hits []store.Hit) error {
 	if len(hits) == 0 {
 		_, err := fmt.Fprintln(w, "No matches.")
 		return err
@@ -79,16 +81,39 @@ func printHits(w io.Writer, hits []store.Hit) error {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		starter := ""
-		if h.IsStarter {
-			starter = " (starter)"
-		}
-		fmt.Fprintf(&b, "%s\n%s%s · %s\n", safetext.Line(h.TopicTitle), safetext.Line(h.Author), starter, h.PostedAt.Format("2006-01-02"))
+		fmt.Fprintf(&b, "%s\n%s %s\n", st.Paint(safetext.Line(h.TopicTitle), ui.Bold),
+			author(st, h.Author, h.IsStarter), st.Paint("· "+h.PostedAt.Format("2006-01-02"), ui.Dim))
 		if h.Snippet != "" {
-			fmt.Fprintf(&b, "  %s\n", safetext.Line(h.Snippet))
+			fmt.Fprintf(&b, "  %s\n", snippet(st, h))
 		}
-		fmt.Fprintf(&b, "  %s\n", safetext.Line(h.URL))
+		fmt.Fprintf(&b, "  %s\n", st.Paint(safetext.Line(h.URL), ui.Dim))
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// snippet highlights the matched words. Without color they stay between
+// brackets.
+func snippet(st ui.Style, h store.Hit) string {
+	var b strings.Builder
+	for i, part := range h.Parts {
+		part = safetext.Line(part)
+		switch {
+		case i%2 == 0:
+			b.WriteString(part)
+		case st.Color:
+			b.WriteString(st.Paint(part, ui.Bold, ui.Underline))
+		default:
+			b.WriteString("[" + part + "]")
+		}
+	}
+	return b.String()
+}
+
+// author names who wrote a post, and tells the thread starter apart.
+func author(st ui.Style, name string, isStarter bool) string {
+	if isStarter {
+		return st.Paint(safetext.Line(name), ui.Bold, ui.Magenta) + " (starter)"
+	}
+	return st.Paint(safetext.Line(name), ui.Cyan)
 }

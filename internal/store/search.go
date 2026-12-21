@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"strings"
 	"time"
@@ -95,6 +96,9 @@ type Hit struct {
 	Subject    string    `json:"subject"`
 	Snippet    string    `json:"snippet"` // matched words are between brackets
 	URL        string    `json:"url"`
+	// Parts is Snippet cut at the matches, without the brackets: every other
+	// part, starting with the second, is a matched word.
+	Parts []string `json:"-"`
 }
 
 // matchExpression quotes every word, so that no input is read as FTS5 syntax.
@@ -119,12 +123,15 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) ([]Hit, error) {
 	}
 	query := `
 		SELECT p.topic_id, t.title, p.id, p.author, p.is_starter, p.posted_at, p.subject,
-			snippet(posts_fts, 1, '[', ']', '…', 24)
+			snippet(posts_fts, 1, ?, ?, '…', 24)
 		FROM posts_fts
 		JOIN posts p ON p.id = posts_fts.rowid
 		JOIN topics t ON t.id = p.topic_id
 		WHERE posts_fts MATCH ?`
-	args := []any{match}
+	// Matches are marked with a text no message can hold, so that brackets
+	// written by their authors are not taken for them.
+	marker := "\x02" + rand.Text() + "\x02"
+	args := []any{marker, marker, match}
 	if q.TopicID != 0 {
 		query += " AND p.topic_id = ?"
 		args = append(args, q.TopicID)
@@ -153,9 +160,21 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) ([]Hit, error) {
 		if h.PostedAt, err = time.Parse(timeLayout, posted); err != nil {
 			return nil, err
 		}
-		h.Snippet = strings.Join(strings.Fields(h.Snippet), " ")
+		h.Parts = strings.Split(strings.Join(strings.Fields(h.Snippet), " "), marker)
+		h.Snippet = bracketed(h.Parts)
 		h.URL = parse.PostURL(h.TopicID, h.PostID)
 		hits = append(hits, h)
 	}
 	return hits, rows.Err()
+}
+
+func bracketed(parts []string) string {
+	var b strings.Builder
+	for i, part := range parts {
+		if i%2 == 1 {
+			part = "[" + part + "]"
+		}
+		b.WriteString(part)
+	}
+	return b.String()
 }

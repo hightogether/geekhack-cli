@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/hightogether/geekhack-cli/internal/archive"
 	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/safetext"
 	"github.com/hightogether/geekhack-cli/internal/store"
+	"github.com/hightogether/geekhack-cli/internal/ui"
 	"github.com/hightogether/geekhack-cli/internal/watch"
 )
 
@@ -29,7 +31,7 @@ type watchChange struct {
 	Removed        bool   `json:"removed,omitempty"`
 }
 
-func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func runWatch(ctx context.Context, args []string, stdout, stderr ui.Stream) error {
 	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
 	dataDir := fs.String("data-dir", "", "")
 	opOnly := fs.Bool("op", false, "")
@@ -101,7 +103,9 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		if *opOnly {
 			whose = "posts by the thread starter"
 		}
-		_, err = fmt.Fprintf(stdout, "%s %s (topic %d): %s\n", verb, safetext.Line(topic.Title), topicID, whose)
+		st := stdout.Style
+		_, err = fmt.Fprintf(stdout, "%s %s %s: %s\n", st.Paint(verb, ui.Green), st.Paint(safetext.Line(topic.Title), ui.Bold),
+			st.Paint(fmt.Sprintf("(topic %d)", topicID), ui.Dim), whose)
 		return err
 	case "remove":
 		if err := s.RemoveWatch(ctx, topicID); err != nil {
@@ -120,12 +124,12 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		if *asJSON {
 			return writeJSON(stdout, watches)
 		}
-		return printWatches(stdout, watches)
+		return printWatches(stdout, stdout.Style, watches)
 	}
 	return checkWatches(ctx, w, *asJSON, stdout)
 }
 
-func checkWatches(ctx context.Context, w *watch.Watcher, asJSON bool, stdout io.Writer) error {
+func checkWatches(ctx context.Context, w *watch.Watcher, asJSON bool, stdout ui.Stream) error {
 	results, stopped := w.CheckAll(ctx)
 	if results == nil {
 		return stopped
@@ -140,7 +144,7 @@ func checkWatches(ctx context.Context, w *watch.Watcher, asJSON bool, stdout io.
 	if asJSON {
 		err = writeJSON(stdout, report)
 	} else {
-		err = printReport(stdout, report)
+		err = printReport(stdout, stdout.Style, report)
 	}
 	if err != nil {
 		return errors.Join(stopped, err)
@@ -182,7 +186,7 @@ func watchError(results []watch.Result) error {
 	return fmt.Errorf("%s: %w", summary, first)
 }
 
-func printReport(w io.Writer, r watchReport) error {
+func printReport(w io.Writer, st ui.Style, r watchReport) error {
 	if r.Checked == 0 {
 		_, err := fmt.Fprintln(w, "No watched topics. Add one with: ghk watch add <url|topic-id>")
 		return err
@@ -194,33 +198,41 @@ func printReport(w io.Writer, r watchReport) error {
 			continue
 		}
 		withNews++
-		fmt.Fprintf(&b, "%s (topic %d)\n", safetext.Line(t.Title), t.TopicID)
+		fmt.Fprintf(&b, "%s %s\n", st.Paint(safetext.Line(t.Title), ui.Bold), st.Paint(fmt.Sprintf("(topic %d)", t.TopicID), ui.Dim))
 		if e := t.FirstPostEdited; e != nil {
-			fmt.Fprintf(&b, "  FIRST POST EDITED (%s)\n  %s\n", strings.Join(e.Changes, ", "), safetext.Line(e.URL))
+			fmt.Fprintf(&b, "  %s (%s)\n  %s\n", st.Paint("FIRST POST EDITED", ui.Bold, ui.Yellow),
+				strings.Join(e.Changes, ", "), st.Paint(safetext.Line(e.URL), ui.Dim))
 		}
 		if n := len(t.NewPosts); n > 0 {
-			fmt.Fprintf(&b, "  %s\n", plural(n, "new post"))
+			fmt.Fprintf(&b, "  %s\n", st.Paint(plural(n, "new post"), ui.Bold, ui.Green))
 		}
 		for _, p := range t.NewPosts {
-			starter := ""
-			if p.IsStarter {
-				starter = " (starter)"
+			fmt.Fprintf(&b, "    %s %s\n", author(st, p.Author, p.IsStarter), st.Paint("· "+p.PostedAt.Format("2006-01-02"), ui.Dim))
+			if p.Excerpt != "" {
+				fmt.Fprintf(&b, "      %s\n", safetext.Line(p.Excerpt))
 			}
-			fmt.Fprintf(&b, "    %s%s · %s · %s\n    %s\n", safetext.Line(p.Author), starter, p.PostedAt.Format("2006-01-02"), safetext.Line(p.Excerpt), safetext.Line(p.URL))
+			fmt.Fprintf(&b, "      %s\n", st.Paint(safetext.Line(p.URL), ui.Dim))
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "Checked %s: %d with news, %d failed.\n", plural(r.Checked, "topic"), withNews, r.Failed)
+	news, failed := fmt.Sprintf("%d with news", withNews), fmt.Sprintf("%d failed", r.Failed)
+	if withNews > 0 {
+		news = st.Paint(news, ui.Green)
+	}
+	if r.Failed > 0 {
+		failed = st.Paint(failed, ui.Bold, ui.Red)
+	}
+	fmt.Fprintf(&b, "Checked %s: %s, %s.\n", plural(r.Checked, "topic"), news, failed)
 	for _, t := range r.Topics {
 		if t.Error != "" {
-			fmt.Fprintf(&b, "  topic %d: %s\n", t.TopicID, safetext.Line(t.Error))
+			fmt.Fprintf(&b, "  %s topic %d: %s\n", st.Paint("FAILED", ui.Red), t.TopicID, safetext.Line(t.Error))
 		}
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }
 
-func printWatches(w io.Writer, watches []store.Watch) error {
+func printWatches(w io.Writer, st ui.Style, watches []store.Watch) error {
 	if len(watches) == 0 {
 		_, err := fmt.Fprintln(w, "No watched topics.")
 		return err
@@ -231,13 +243,24 @@ func printWatches(w io.Writer, watches []store.Watch) error {
 		if followed.OPOnly {
 			filter = ", thread starter only"
 		}
-		fmt.Fprintf(&b, "%d  %s\n  last checked %s%s\n", followed.TopicID, safetext.Line(followed.Title), safetext.Line(followed.LastCheckedAt), filter)
+		fmt.Fprintf(&b, "%s  %s\n  %s%s\n", st.Paint(fmt.Sprint(followed.TopicID), ui.Dim),
+			st.Paint(safetext.Line(followed.Title), ui.Bold),
+			st.Paint("last checked "+readableTime(followed.LastCheckedAt), ui.Dim), filter)
 		if followed.LastError != "" {
-			fmt.Fprintf(&b, "  last error: %s\n", safetext.Line(followed.LastError))
+			fmt.Fprintf(&b, "  %s %s\n", st.Paint("last error:", ui.Red), safetext.Line(followed.LastError))
 		}
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// readableTime shortens a saved time, or returns it as it is.
+func readableTime(saved string) string {
+	t, err := time.Parse(time.RFC3339, saved)
+	if err != nil {
+		return safetext.Line(saved)
+	}
+	return t.UTC().Format("2006-01-02 15:04 UTC")
 }
 
 func plural(n int, noun string) string {

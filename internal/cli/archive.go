@@ -16,6 +16,7 @@ import (
 	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/safetext"
 	"github.com/hightogether/geekhack-cli/internal/store"
+	"github.com/hightogether/geekhack-cli/internal/ui"
 )
 
 type archiveResult struct {
@@ -51,7 +52,7 @@ func parseTopic(arg string) (int64, error) {
 	return id, nil
 }
 
-func runArchive(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func runArchive(ctx context.Context, args []string, stdout, stderr ui.Stream) error {
 	fs := flag.NewFlagSet("archive", flag.ContinueOnError)
 	dataDir := fs.String("data-dir", "", "")
 	format := fs.String("format", "", "")
@@ -110,24 +111,32 @@ func runArchive(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if *asJSON {
 		err = writeJSON(stdout, result)
 	} else {
-		err = printResult(stdout, result)
+		err = printResult(stdout, stdout.Style, result)
 	}
 	return errors.Join(runErr, err)
 }
 
-func printResult(w io.Writer, r archiveResult) error {
+func printResult(w io.Writer, st ui.Style, r archiveResult) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (topic %d)\n", safetext.Line(r.Topic.Title), r.Topic.ID)
-	fmt.Fprintf(&b, "Posts:   %d archived, %d on the forum, %d new, %d updated\n", r.PostsArchived, r.PostsOnForum, r.PostsAdded, r.PostsUpdated)
-	fmt.Fprintf(&b, "Files:   %d total, %d downloaded now, %d failed\n", r.FilesTotal, r.FilesDownloaded, len(r.FilesFailed))
-	fmt.Fprintf(&b, "Saved:   %s\n", safetext.Line(r.DataDir))
+	fmt.Fprintf(&b, "%s %s\n", st.Paint(safetext.Line(r.Topic.Title), ui.Bold), st.Paint(fmt.Sprintf("(topic %d)", r.Topic.ID), ui.Dim))
+	added := fmt.Sprintf("%d new", r.PostsAdded)
+	if r.PostsAdded > 0 {
+		added = st.Paint(added, ui.Green)
+	}
+	failed := fmt.Sprintf("%d failed", len(r.FilesFailed))
+	if len(r.FilesFailed) > 0 {
+		failed = st.Paint(failed, ui.Red)
+	}
+	fmt.Fprintf(&b, "Posts:   %d archived, %d on the forum, %s, %d updated\n", r.PostsArchived, r.PostsOnForum, added, r.PostsUpdated)
+	fmt.Fprintf(&b, "Files:   %d total, %d downloaded now, %s\n", r.FilesTotal, r.FilesDownloaded, failed)
+	fmt.Fprintf(&b, "Saved:   %s\n", st.Paint(safetext.Line(r.DataDir), ui.Dim))
 	if r.Export != "" {
-		fmt.Fprintf(&b, "Export:  %s\n", safetext.Line(r.Export))
+		fmt.Fprintf(&b, "Export:  %s\n", st.Paint(safetext.Line(r.Export), ui.Dim))
 	}
 	if len(r.FilesFailed) > 0 {
-		b.WriteString("Failed files:\n")
+		fmt.Fprintln(&b, st.Paint("Failed files:", ui.Red))
 		for _, f := range r.FilesFailed {
-			fmt.Fprintf(&b, "  post %d: %s (%s)\n", f.PostID, safetext.Line(f.URL), safetext.Line(f.Error))
+			fmt.Fprintf(&b, "  post %d: %s (%s)\n", f.PostID, st.Paint(safetext.Line(f.URL), ui.Dim), safetext.Line(f.Error))
 		}
 	}
 	_, err := io.WriteString(w, b.String())
