@@ -44,6 +44,13 @@
 - New posts are those with a higher post ID than the last one shown, and are only
   marked as seen after they are printed.
 
+## Interrupted downloads (tried against the forum, December 2026)
+
+Topic 101077 (92 posts, 24 files) was stopped with Ctrl-C and later with
+`kill -9` while a file was being written. Running `archive` again finished it:
+every file matched its recorded hash and no temporary file was left. A killed run
+can leave a `.part` file until that download is tried again.
+
 ## Parser fixtures
 
 `internal/parse/testdata` holds trimmed copies of real pages with user names and
