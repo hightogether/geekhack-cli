@@ -26,13 +26,23 @@
   short of the print view, the whole thread is read again.
 - Image links come from forum members, so private network addresses are refused.
 - The database is versioned with `PRAGMA user_version`. A migration is a Go
-  function, so it can rebuild data from the saved HTML. `watch` and `new` will add
-  more.
+  function, so it can rebuild data from the saved HTML. `new` will add more.
 - Search uses an FTS5 index over `posts.search_subject` and `posts.search_text`,
   not `body_text`: quotes repeat other messages, links put words like `index` in
   many posts, and every reply repeats the thread title in its subject. Triggers
   keep the index up to date. Changing what gets indexed needs a new migration.
 - `search` does not take the process lock unless the database needs upgrading.
+- `watch` skips the print view, which grows with the thread (about 76 KB
+  compressed for 245 posts). A complete archive reads from its last page: if the
+  first post there has the reply number saved for it, nothing before it was
+  removed or moved, and the last reply number gives the total. Otherwise the
+  whole thread is read again, once.
+- Edits of the opening post are found by comparing subject, text and files with
+  the copy last shown, kept in `watches`. "Last Edit" alone is not enough, as SMF
+  can omit it for quick edits. Parsed text was identical across two reads of the
+  same pages.
+- New posts are those with a higher post ID than the last one shown, and are only
+  marked as seen after they are printed.
 
 ## Parser fixtures
 

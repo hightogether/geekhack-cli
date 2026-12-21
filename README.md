@@ -22,6 +22,8 @@ go build -o ghk ./cmd/ghk
 ghk archive 114105
 ghk archive "https://geekhack.org/index.php?topic=114105.0" --format markdown
 ghk search solenoid
+ghk watch add 114105
+ghk watch
 ghk version
 ```
 
@@ -71,6 +73,43 @@ ghk search -- -40%
   searched, so a message is not found once per reply to it.
 - Posts archived by an older `ghk` are searchable too. The database is upgraded
   the first time, without downloading anything.
+
+### Watch threads
+
+```sh
+ghk watch add 114105          # follow a thread
+ghk watch add 101077 --op     # only report what its starter writes
+ghk watch                     # check every followed thread once, then exit
+ghk watch list
+ghk watch remove 101077       # stop following; the archive is kept
+```
+
+`watch add` saves the posts of the thread and counts them as seen. Each `ghk
+watch` then shows the posts written since the previous one, even if you ran
+`archive` in between, and says when the opening post was edited. Running
+`watch add` again on a followed thread only changes `--op`; the edit notice is
+shown with or without it.
+
+New posts are saved, so `search` finds them. Images and attachments are not
+downloaded by `watch`; the next `archive` of the thread gets them. All forms
+accept `--data-dir` and `--json`.
+
+`ghk` does not stay running or send notifications. To check every morning with
+cron:
+
+```
+0 9 * * * /path/to/ghk watch >> "$HOME/ghk-watch.log" 2>&1
+```
+
+A thread that fails does not stop the others and is listed in the summary. The
+exit code is that of the failure, or 1 if threads failed in different ways. A
+block or CAPTCHA stops the whole run.
+
+A quiet thread costs two requests (one if it has a single page), however long it
+is.
+
+Not noticed: edits to replies (use `archive --refresh`), and old posts that a
+moderator moves into a thread, which are saved but not announced.
 
 ### What gets saved
 
