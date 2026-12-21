@@ -27,6 +27,8 @@ ghk watch
 ghk version
 ```
 
+`ghk help` lists the commands and `ghk help <command>` the flags of one.
+
 | Flag of `archive` | Meaning |
 |---|---|
 | `--data-dir DIR` | Where the archive lives. Default: `ghk-data` in your home folder. |
@@ -35,7 +37,33 @@ ghk version
 | `--refresh` | Read every page again and pick up edited posts. |
 | `--json` | Print the result as JSON. |
 
-Results go to stdout; progress and errors go to stderr.
+Results go to stdout; progress and errors go to stderr. In a terminal, progress
+takes one line that updates, with warnings and failures kept above it; redirected,
+it is one line per message.
+
+### Colors
+
+In a terminal, titles are bold, authors are colored (the thread starter
+differently, and always marked `(starter)`), dates and links are dimmed, search
+matches are highlighted, new posts are green, warnings yellow and errors red.
+Only the basic terminal colors are used, so they follow your theme.
+
+Turn them off with `--no-color`, on any command, or by setting the
+[`NO_COLOR`](https://no-color.org) environment variable:
+
+```sh
+ghk search solenoid --no-color
+NO_COLOR=1 ghk watch
+```
+
+There is also no color when the output is not a terminal (each of stdout and
+stderr on its own), when `TERM` is `dumb`, or on consoles that cannot show it,
+such as old versions of Windows. Git Bash on Windows (mintty) is not recognised
+as a terminal. `--json` and exported files never have color.
+
+Text from the forum is cleaned before it is shown: control characters, escape
+sequences and characters that reverse the direction of text are removed, so a
+message cannot take over your terminal.
 
 Running the command again only adds what is new. An interrupted run continues
 where it stopped, and files that failed are tried again. Posts deleted on the
@@ -48,8 +76,9 @@ in the summary.
 ### Search
 
 `ghk search <text>...` looks in the subjects and content of what you archived. It
-never uses the network. Each result shows the thread, author, date, an excerpt
-with the matches between brackets, and a link to the post. Newest posts first.
+never uses the network. Each result shows the thread, author, date, an excerpt and a
+link to the post. Matches are highlighted, or put between brackets when there is
+no color. Newest posts first.
 
 ```sh
 ghk search solenoid --topic 114105 --op

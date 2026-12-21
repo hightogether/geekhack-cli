@@ -17,8 +17,18 @@
 ## Decisions
 
 - Dependencies: `modernc.org/sqlite` (SQLite without CGO, with FTS5),
-  `github.com/PuerkitoBio/goquery` (HTML selection) and `golang.org/x/net`
-  (HTML tree and character sets). Everything else is the standard library.
+  `github.com/PuerkitoBio/goquery` (HTML selection), `golang.org/x/net`
+  (HTML tree and character sets), and `golang.org/x/term` with `golang.org/x/sys`
+  (is it a terminal, how wide, ANSI support on Windows; the standard library
+  cannot tell). Everything else is the standard library; colors are written by
+  hand in `internal/ui`.
+- Commands say what a text is and `internal/ui` paints it. Without color the
+  words are the same, except that search matches get brackets.
+- Forum text is cleaned (`internal/safetext`) where it is printed, not when
+  saved, so the archive and exports keep what was written. `--json` escapes what
+  the encoder leaves raw, which does not change its values.
+- Search marks matches with a random text, so brackets in a message are not
+  taken for matches. The `snippet` of `--json` still uses brackets.
 - A page that does not match the expected structure is an error. Reply numbers
   must be consecutive within a page, so a post cannot be skipped unnoticed.
 - Resuming starts at the page of the last saved post and steps back while that
