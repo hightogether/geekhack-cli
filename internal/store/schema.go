@@ -12,6 +12,7 @@ type migration func(context.Context, *sql.Tx) error
 var migrations = []migration{
 	statements(schemaArchive),
 	addSearch,
+	statements(schemaWatches),
 }
 
 func statements(query string) migration {
