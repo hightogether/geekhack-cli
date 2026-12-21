@@ -33,6 +33,11 @@ func (s *Store) SavePage(ctx context.Context, topic model.Topic, posts []model.P
 				return err
 			}
 			if known && !refresh {
+				// Deleting a post renumbers the later ones.
+				if _, err := tx.ExecContext(ctx, "UPDATE posts SET reply_number = ? WHERE id = ? AND reply_number <> ?",
+					p.ReplyNumber, p.ID, p.ReplyNumber); err != nil {
+					return err
+				}
 				continue
 			}
 			if err := savePost(ctx, tx, p); err != nil {
@@ -104,6 +109,26 @@ func savePost(ctx context.Context, tx *sql.Tx, p model.Post) error {
 // HasPost reports whether a post is already archived.
 func (s *Store) HasPost(ctx context.Context, id int64) (bool, error) {
 	return exists(ctx, s.db, id)
+}
+
+// ReplyNumber returns the saved reply number of a post, if it is archived.
+func (s *Store) ReplyNumber(ctx context.Context, postID int64) (int, bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT reply_number FROM posts WHERE id = ?", postID).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return n, err == nil, err
+}
+
+// Complete reports whether the last run left every post of a topic archived.
+func (s *Store) Complete(ctx context.Context, topicID int64) (bool, error) {
+	var complete bool
+	err := s.db.QueryRowContext(ctx, "SELECT complete FROM topics WHERE id = ?", topicID).Scan(&complete)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return complete, err
 }
 
 // LastReplyNumber returns the highest reply number saved for a topic, or 0.

@@ -53,41 +53,10 @@ type Summary struct {
 // are updated. The summary is meaningful even when the error is ErrIncomplete.
 func (a *Archiver) Run(ctx context.Context, topicID int64, refresh bool) (*Summary, error) {
 	sum := &Summary{FilesFailed: []Failure{}}
-	from, fetched := 0, (*parse.Page)(nil)
-	if !refresh {
-		var err error
-		if from, fetched, err = a.resume(ctx, topicID); err != nil {
-			return nil, err
-		}
-	}
-	if err := a.walk(ctx, topicID, from, fetched, refresh, sum); err != nil {
-		return nil, err
-	}
-
-	data, err := a.Fetcher.Page(ctx, parse.BaseURL+"?action=printpage;topic="+strconv.FormatInt(topicID, 10)+".0")
+	complete, _, err := a.posts(ctx, topicID, refresh, sum)
 	if err != nil {
 		return nil, err
 	}
-	if sum.PostsOnForum, err = parse.PrintPostCount(bytes.NewReader(data)); err != nil {
-		return nil, fmt.Errorf("print view: %w", err)
-	}
-	if sum.PostsArchived, err = a.Store.CountPosts(ctx, topicID); err != nil {
-		return nil, err
-	}
-	if sum.PostsArchived < sum.PostsOnForum && from > 0 {
-		a.log("some posts are missing; reading the whole thread again")
-		if err := a.walk(ctx, topicID, 0, nil, false, sum); err != nil {
-			return nil, err
-		}
-		if sum.PostsArchived, err = a.Store.CountPosts(ctx, topicID); err != nil {
-			return nil, err
-		}
-	}
-	complete := sum.PostsArchived >= sum.PostsOnForum
-	if err := a.Store.FinishTopic(ctx, topicID, complete, sum.PostsOnForum); err != nil {
-		return nil, err
-	}
-
 	if err := a.download(ctx, topicID, sum); err != nil {
 		return nil, err
 	}
@@ -95,9 +64,54 @@ func (a *Archiver) Run(ctx context.Context, topicID int64, refresh bool) (*Summa
 		return nil, err
 	}
 	if !complete {
-		return sum, fmt.Errorf("%w (%d of %d); run the command again", ErrIncomplete, sum.PostsArchived, sum.PostsOnForum)
+		return sum, incomplete(sum)
 	}
 	return sum, nil
+}
+
+func incomplete(sum *Summary) error {
+	return fmt.Errorf("%w (%d of %d); run the command again", ErrIncomplete, sum.PostsArchived, sum.PostsOnForum)
+}
+
+// posts saves what is missing of a thread and checks the count against the
+// print view. It returns the opening post if its page was read.
+func (a *Archiver) posts(ctx context.Context, topicID int64, refresh bool, sum *Summary) (bool, *model.Post, error) {
+	from, fetched := 0, (*parse.Page)(nil)
+	if !refresh {
+		var err error
+		if from, fetched, err = a.resume(ctx, topicID); err != nil {
+			return false, nil, err
+		}
+	}
+	walked, err := a.walk(ctx, topicID, from, fetched, refresh, sum)
+	if err != nil {
+		return false, nil, err
+	}
+
+	data, err := a.Fetcher.Page(ctx, parse.BaseURL+"?action=printpage;topic="+strconv.FormatInt(topicID, 10)+".0")
+	if err != nil {
+		return false, nil, err
+	}
+	if sum.PostsOnForum, err = parse.PrintPostCount(bytes.NewReader(data)); err != nil {
+		return false, nil, fmt.Errorf("print view: %w", err)
+	}
+	if sum.PostsArchived, err = a.Store.CountPosts(ctx, topicID); err != nil {
+		return false, nil, err
+	}
+	if sum.PostsArchived < sum.PostsOnForum && from > 0 {
+		a.log("some posts are missing; reading the whole thread again")
+		if walked, err = a.walk(ctx, topicID, 0, nil, false, sum); err != nil {
+			return false, nil, err
+		}
+		if sum.PostsArchived, err = a.Store.CountPosts(ctx, topicID); err != nil {
+			return false, nil, err
+		}
+	}
+	complete := sum.PostsArchived >= sum.PostsOnForum
+	if err := a.Store.FinishTopic(ctx, topicID, complete, sum.PostsOnForum); err != nil {
+		return false, nil, err
+	}
+	return complete, walked.opening, nil
 }
 
 func (a *Archiver) log(format string, args ...any) {
@@ -144,24 +158,35 @@ func (a *Archiver) resume(ctx context.Context, topicID int64) (int, *parse.Page,
 	}
 }
 
+// walked is what reading to the end of a thread found.
+type walked struct {
+	opening   *model.Post // nil unless the first page was read
+	lastReply int
+}
+
 // walk saves every page from offset to the end, one transaction per page. page
 // is the one at offset, if already read.
-func (a *Archiver) walk(ctx context.Context, topicID int64, offset int, page *parse.Page, refresh bool, sum *Summary) error {
+func (a *Archiver) walk(ctx context.Context, topicID int64, offset int, page *parse.Page, refresh bool, sum *Summary) (walked, error) {
+	var w walked
 	for {
 		if page == nil {
 			var err error
 			if page, err = a.page(ctx, topicID, offset); err != nil {
-				return err
+				return w, err
 			}
 		}
 		added, updated, err := a.Store.SavePage(ctx, page.Topic, page.Posts, refresh)
 		if err != nil {
-			return err
+			return w, err
 		}
 		sum.PostsAdded += added
 		sum.PostsUpdated += updated
+		if first := page.Posts[0]; first.ReplyNumber == 0 {
+			w.opening = &first
+		}
+		w.lastReply = page.Posts[len(page.Posts)-1].ReplyNumber
 		if page.NextOffset == 0 {
-			return nil
+			return w, nil
 		}
 		offset, page = page.NextOffset, nil
 	}
