@@ -63,7 +63,7 @@ func runSearch(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		err = printHits(stdout, hits)
 	}
 	if more {
-		fmt.Fprintf(stderr, "showing the %d newest matches; use --limit to see more\n", *limit)
+		fmt.Fprintf(stderr, "showing the newest %d; use --limit to see more\n", *limit)
 	}
 	return err
 }

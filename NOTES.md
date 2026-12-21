@@ -25,8 +25,14 @@
   page begins with an unknown post (posts were deleted). If the count is still
   short of the print view, the whole thread is read again.
 - Image links come from forum members, so private network addresses are refused.
-- The database is versioned with `PRAGMA user_version`; `watch`, `new` and
-  `search` (FTS5 over `posts.body_text`) will add migrations.
+- The database is versioned with `PRAGMA user_version`. A migration is a Go
+  function, so it can rebuild data from the saved HTML. `watch` and `new` will add
+  more.
+- Search uses an FTS5 index over `posts.search_subject` and `posts.search_text`,
+  not `body_text`: quotes repeat other messages, links put words like `index` in
+  many posts, and every reply repeats the thread title in its subject. Triggers
+  keep the index up to date. Changing what gets indexed needs a new migration.
+- `search` does not take the process lock unless the database needs upgrading.
 
 ## Parser fixtures
 

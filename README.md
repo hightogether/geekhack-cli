@@ -21,6 +21,7 @@ go build -o ghk ./cmd/ghk
 ```sh
 ghk archive 114105
 ghk archive "https://geekhack.org/index.php?topic=114105.0" --format markdown
+ghk search solenoid
 ghk version
 ```
 
@@ -41,6 +42,35 @@ with `--refresh`.
 
 A file that cannot be downloaded does not stop the run: it is recorded and listed
 in the summary.
+
+### Search
+
+`ghk search <text>...` looks in the subjects and content of what you archived. It
+never uses the network. Each result shows the thread, author, date, an excerpt
+with the matches between brackets, and a link to the post. Newest posts first.
+
+```sh
+ghk search solenoid --topic 114105 --op
+ghk search HHKB bezels --author Havattack --limit 5
+ghk search -- -40%
+```
+
+| Flag of `search` | Meaning |
+|---|---|
+| `--topic ID\|URL` | Only this thread. |
+| `--author NAME` | Only posts by this user (not case sensitive). |
+| `--op` | Only posts by the thread starter. |
+| `--limit N` | How many results. Default: 20. |
+| `--data-dir DIR`, `--json` | As in `archive`. |
+
+- Every word must appear, in any order. Quotes, hyphens and other symbols are
+  plain text, not operators. Put `--` before text that starts with a dash; flags
+  go before it.
+- English word endings are ignored: `solenoid` also finds `solenoids`.
+- Quoted messages, web addresses and the automatic `Re:` subjects are not
+  searched, so a message is not found once per reply to it.
+- Posts archived by an older `ghk` are searchable too. The database is upgraded
+  the first time, without downloading anything.
 
 ### What gets saved
 
