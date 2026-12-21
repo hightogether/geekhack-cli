@@ -1,0 +1,14 @@
+# Binaries and build output
+/ghk
+/ghk.exe
+/dist/
+
+# Local archives
+/ghk-data/
+*.db
+*.db-*
+
+# Secrets and OS files
+.env
+.env.*
+.DS_Store
