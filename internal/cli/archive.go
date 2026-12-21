@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -78,15 +76,11 @@ func runArchive(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if *output != "" && *format == "" {
 		return usageError{"--output needs --format"}
 	}
-	if *dataDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return fmt.Errorf("cannot find the home folder, use --data-dir: %w", err)
-		}
-		*dataDir = filepath.Join(home, "ghk-data")
+	dir, err := resolveDataDir(*dataDir)
+	if err != nil {
+		return err
 	}
-
-	s, err := store.Open(ctx, *dataDir)
+	s, err := store.Open(ctx, dir)
 	if err != nil {
 		return err
 	}

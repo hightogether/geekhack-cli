@@ -37,6 +37,7 @@ const usage = `ghk - unofficial, read-only Geekhack archiver
 
 Usage:
   ghk archive <url|topic-id> [flags]
+  ghk search <text>... [flags]
   ghk version [--json]
 
 Flags of archive:
@@ -45,6 +46,15 @@ Flags of archive:
   --output FILE      export file (default <data-dir>/exports/topic-<id>.<ext>)
   --refresh          read every page again and pick up edited posts
   --json             print the result as JSON
+
+Flags of search (it only reads the archive, never the network):
+  --data-dir DIR     where the archive lives (default ~/ghk-data)
+  --topic ID|URL     only this thread
+  --author NAME      only posts by this user
+  --op               only posts by the thread starter
+  --limit N          how many results, newest first (default 20)
+  --json             print the results as JSON
+  --                 end of flags, for text that starts with a dash
 `
 
 type usageError struct{ message string }
@@ -96,6 +106,8 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	switch args[0] {
 	case "archive":
 		return runArchive(ctx, args[1:], stdout, stderr)
+	case "search":
+		return runSearch(ctx, args[1:], stdout, stderr)
 	case "version":
 		return runVersion(args[1:], stdout)
 	case "help", "-h", "--help":
@@ -117,6 +129,9 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 		if fs.NArg() == 0 {
 			return positional, nil
+		}
+		if n := len(args) - fs.NArg(); n > 0 && args[n-1] == "--" {
+			return append(positional, fs.Args()...), nil
 		}
 		positional = append(positional, fs.Arg(0))
 		args = fs.Args()[1:]

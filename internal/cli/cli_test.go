@@ -2,8 +2,13 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/hightogether/geekhack-cli/internal/model"
+	"github.com/hightogether/geekhack-cli/internal/store"
 )
 
 func TestParseTopic(t *testing.T) {
@@ -34,6 +39,10 @@ func TestUsageAndOutputStreams(t *testing.T) {
 		{[]string{"archive"}, exitUsage},
 		{[]string{"archive", "1", "--format", "xml"}, exitUsage},
 		{[]string{"archive", "1", "--output", "f"}, exitUsage},
+		{[]string{"search"}, exitUsage},
+		{[]string{"search", "x", "--limit", "0"}, exitUsage},
+		{[]string{"search", "x", "--topic", "abc"}, exitUsage},
+		{[]string{"search", "x", "--data-dir", t.TempDir()}, exitError},
 		{[]string{"version", "--json"}, exitOK},
 		{[]string{"help"}, exitOK},
 	}
@@ -44,6 +53,35 @@ func TestUsageAndOutputStreams(t *testing.T) {
 		}
 		if (c.code == exitOK) == (stdout.Len() == 0) || (c.code == exitOK) != (stderr.Len() == 0) {
 			t.Errorf("%v: stdout %q stderr %q", c.args, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestSearchCommand(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := model.Post{ID: 2, TopicID: 1, Author: "maker", IsStarter: true, Subject: "Hi",
+		BodyHTML: "Now with -dashes and &quot;quotes&quot;", PostedAt: time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)}
+	_, _, err = s.SavePage(ctx, model.Topic{ID: 1, Title: "A thread", BoardID: 70}, []model.Post{post}, false)
+	if err := errors.Join(err, s.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	for want, args := range map[string][]string{
+		"A thread\nmaker (starter) · 2026-01-02\n":         {"dashes"},
+		"https://geekhack.org/index.php?topic=1.msg2#msg2": {"--op", "--", "-dashes", `"quotes`},
+		`"post_id": 2`:  {"quotes", "--json"},
+		"No matches.\n": {"absent"},
+		"[]\n":          {"--json", "--", "---"},
+	} {
+		var stdout, stderr strings.Builder
+		args = append([]string{"search", "--data-dir", dir}, args...)
+		if code := Run(ctx, args, &stdout, &stderr); code != exitOK || !strings.Contains(stdout.String(), want) || stderr.Len() != 0 {
+			t.Errorf("%q: code %d, stdout %q, stderr %q", args, code, stdout.String(), stderr.String())
 		}
 	}
 }
