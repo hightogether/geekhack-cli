@@ -3,16 +3,19 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/hightogether/geekhack-cli/internal/archive"
 	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/parse"
+	"github.com/hightogether/geekhack-cli/internal/safetext"
 )
 
 // Version of ghk.
@@ -78,7 +81,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 	}
-	fmt.Fprintln(stderr, "ghk:", err)
+	// An error may quote the forum or a server.
+	fmt.Fprintln(stderr, "ghk:", safetext.Block(err.Error()))
 	code := exitCode(ctx, err)
 	if code == exitUsage {
 		fmt.Fprint(stderr, "\n"+usage)
@@ -148,11 +152,26 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
+// writeJSON prints v. The encoder leaves some control characters as they are,
+// so they are escaped: the value is the same, and a terminal is not affected.
 func writeJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
+	var encoded bytes.Buffer
+	enc := json.NewEncoder(&encoded)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	return enc.Encode(v)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	var b strings.Builder
+	for _, r := range encoded.String() {
+		if r >= 0x7f && r <= 0x9f || safetext.Reorders(r) {
+			fmt.Fprintf(&b, `\u%04x`, r) // only found inside strings
+			continue
+		}
+		b.WriteRune(r)
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 func runVersion(args []string, stdout io.Writer) error {

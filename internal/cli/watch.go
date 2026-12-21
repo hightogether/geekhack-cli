@@ -10,6 +10,7 @@ import (
 
 	"github.com/hightogether/geekhack-cli/internal/archive"
 	"github.com/hightogether/geekhack-cli/internal/forum"
+	"github.com/hightogether/geekhack-cli/internal/safetext"
 	"github.com/hightogether/geekhack-cli/internal/store"
 	"github.com/hightogether/geekhack-cli/internal/watch"
 )
@@ -69,7 +70,7 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 	defer s.Close()
-	log := func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) }
+	log := logger(stderr)
 	w := &watch.Watcher{
 		Store: s,
 		Archiver: &archive.Archiver{
@@ -100,7 +101,7 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		if *opOnly {
 			whose = "posts by the thread starter"
 		}
-		_, err = fmt.Fprintf(stdout, "%s %s (topic %d): %s\n", verb, topic.Title, topicID, whose)
+		_, err = fmt.Fprintf(stdout, "%s %s (topic %d): %s\n", verb, safetext.Line(topic.Title), topicID, whose)
 		return err
 	case "remove":
 		if err := s.RemoveWatch(ctx, topicID); err != nil {
@@ -193,9 +194,9 @@ func printReport(w io.Writer, r watchReport) error {
 			continue
 		}
 		withNews++
-		fmt.Fprintf(&b, "%s (topic %d)\n", t.Title, t.TopicID)
+		fmt.Fprintf(&b, "%s (topic %d)\n", safetext.Line(t.Title), t.TopicID)
 		if e := t.FirstPostEdited; e != nil {
-			fmt.Fprintf(&b, "  FIRST POST EDITED (%s)\n  %s\n", strings.Join(e.Changes, ", "), e.URL)
+			fmt.Fprintf(&b, "  FIRST POST EDITED (%s)\n  %s\n", strings.Join(e.Changes, ", "), safetext.Line(e.URL))
 		}
 		if n := len(t.NewPosts); n > 0 {
 			fmt.Fprintf(&b, "  %s\n", plural(n, "new post"))
@@ -205,14 +206,14 @@ func printReport(w io.Writer, r watchReport) error {
 			if p.IsStarter {
 				starter = " (starter)"
 			}
-			fmt.Fprintf(&b, "    %s%s · %s · %s\n    %s\n", p.Author, starter, p.PostedAt.Format("2006-01-02"), p.Excerpt, p.URL)
+			fmt.Fprintf(&b, "    %s%s · %s · %s\n    %s\n", safetext.Line(p.Author), starter, p.PostedAt.Format("2006-01-02"), safetext.Line(p.Excerpt), safetext.Line(p.URL))
 		}
 		b.WriteString("\n")
 	}
 	fmt.Fprintf(&b, "Checked %s: %d with news, %d failed.\n", plural(r.Checked, "topic"), withNews, r.Failed)
 	for _, t := range r.Topics {
 		if t.Error != "" {
-			fmt.Fprintf(&b, "  topic %d: %s\n", t.TopicID, t.Error)
+			fmt.Fprintf(&b, "  topic %d: %s\n", t.TopicID, safetext.Line(t.Error))
 		}
 	}
 	_, err := io.WriteString(w, b.String())
@@ -230,9 +231,9 @@ func printWatches(w io.Writer, watches []store.Watch) error {
 		if followed.OPOnly {
 			filter = ", thread starter only"
 		}
-		fmt.Fprintf(&b, "%d  %s\n  last checked %s%s\n", followed.TopicID, followed.Title, followed.LastCheckedAt, filter)
+		fmt.Fprintf(&b, "%d  %s\n  last checked %s%s\n", followed.TopicID, safetext.Line(followed.Title), safetext.Line(followed.LastCheckedAt), filter)
 		if followed.LastError != "" {
-			fmt.Fprintf(&b, "  last error: %s\n", followed.LastError)
+			fmt.Fprintf(&b, "  last error: %s\n", safetext.Line(followed.LastError))
 		}
 	}
 	_, err := io.WriteString(w, b.String())

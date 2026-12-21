@@ -14,6 +14,7 @@ import (
 	"github.com/hightogether/geekhack-cli/internal/archive"
 	"github.com/hightogether/geekhack-cli/internal/export"
 	"github.com/hightogether/geekhack-cli/internal/forum"
+	"github.com/hightogether/geekhack-cli/internal/safetext"
 	"github.com/hightogether/geekhack-cli/internal/store"
 )
 
@@ -85,7 +86,7 @@ func runArchive(ctx context.Context, args []string, stdout, stderr io.Writer) er
 		return err
 	}
 	defer s.Close()
-	log := func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) }
+	log := logger(stderr)
 	a := &archive.Archiver{
 		Fetcher: forum.New(forum.Options{UserAgent: userAgent, Log: log}),
 		Store:   s,
@@ -116,19 +117,26 @@ func runArchive(ctx context.Context, args []string, stdout, stderr io.Writer) er
 
 func printResult(w io.Writer, r archiveResult) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (topic %d)\n", r.Topic.Title, r.Topic.ID)
+	fmt.Fprintf(&b, "%s (topic %d)\n", safetext.Line(r.Topic.Title), r.Topic.ID)
 	fmt.Fprintf(&b, "Posts:   %d archived, %d on the forum, %d new, %d updated\n", r.PostsArchived, r.PostsOnForum, r.PostsAdded, r.PostsUpdated)
 	fmt.Fprintf(&b, "Files:   %d total, %d downloaded now, %d failed\n", r.FilesTotal, r.FilesDownloaded, len(r.FilesFailed))
-	fmt.Fprintf(&b, "Saved:   %s\n", r.DataDir)
+	fmt.Fprintf(&b, "Saved:   %s\n", safetext.Line(r.DataDir))
 	if r.Export != "" {
-		fmt.Fprintf(&b, "Export:  %s\n", r.Export)
+		fmt.Fprintf(&b, "Export:  %s\n", safetext.Line(r.Export))
 	}
 	if len(r.FilesFailed) > 0 {
 		b.WriteString("Failed files:\n")
 		for _, f := range r.FilesFailed {
-			fmt.Fprintf(&b, "  post %d: %s (%s)\n", f.PostID, f.URL, f.Error)
+			fmt.Fprintf(&b, "  post %d: %s (%s)\n", f.PostID, safetext.Line(f.URL), safetext.Line(f.Error))
 		}
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// logger prints one line per message of the work in progress.
+func logger(w io.Writer) func(string, ...any) {
+	return func(format string, args ...any) {
+		fmt.Fprintln(w, safetext.Line(fmt.Sprintf(format, args...)))
+	}
 }

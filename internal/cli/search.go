@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/hightogether/geekhack-cli/internal/safetext"
 	"github.com/hightogether/geekhack-cli/internal/store"
 )
 
@@ -82,11 +83,11 @@ func printHits(w io.Writer, hits []store.Hit) error {
 		if h.IsStarter {
 			starter = " (starter)"
 		}
-		fmt.Fprintf(&b, "%s\n%s%s · %s\n", h.TopicTitle, h.Author, starter, h.PostedAt.Format("2006-01-02"))
+		fmt.Fprintf(&b, "%s\n%s%s · %s\n", safetext.Line(h.TopicTitle), safetext.Line(h.Author), starter, h.PostedAt.Format("2006-01-02"))
 		if h.Snippet != "" {
-			fmt.Fprintf(&b, "  %s\n", h.Snippet)
+			fmt.Fprintf(&b, "  %s\n", safetext.Line(h.Snippet))
 		}
-		fmt.Fprintf(&b, "  %s\n", h.URL)
+		fmt.Fprintf(&b, "  %s\n", safetext.Line(h.URL))
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
