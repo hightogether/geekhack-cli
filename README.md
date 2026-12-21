@@ -163,3 +163,8 @@ go build ./... && go vet ./... && go test ./...
 
 Tests never use the network. See [NOTES.md](NOTES.md) for how the forum behaves
 and why things are built this way.
+
+## License
+
+[MIT](LICENSE). It covers the code of `ghk`, not what you archive with it: posts and
+pictures belong to their authors.
