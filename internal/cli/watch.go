@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hightogether/geekhack-cli/internal/archive"
-	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/safetext"
 	"github.com/hightogether/geekhack-cli/internal/store"
 	"github.com/hightogether/geekhack-cli/internal/ui"
@@ -72,19 +70,14 @@ func runWatch(ctx context.Context, args []string, stdout, stderr ui.Stream) erro
 		return err
 	}
 	defer s.Close()
-	log := logger(stderr)
-	w := &watch.Watcher{
-		Store: s,
-		Archiver: &archive.Archiver{
-			Fetcher: forum.New(forum.Options{UserAgent: userAgent, Log: log}),
-			Store:   s,
-			Log:     log,
-		},
-	}
+	console := &ui.Console{Stream: stderr}
+	defer console.Clear()
+	w := &watch.Watcher{Store: s, Archiver: newArchiver(s, console)}
 
 	switch action {
 	case "add":
 		already, err := w.Add(ctx, topicID, *opOnly)
+		console.Clear()
 		if err != nil {
 			return err
 		}
@@ -126,11 +119,12 @@ func runWatch(ctx context.Context, args []string, stdout, stderr ui.Stream) erro
 		}
 		return printWatches(stdout, stdout.Style, watches)
 	}
-	return checkWatches(ctx, w, *asJSON, stdout)
+	return checkWatches(ctx, w, console, *asJSON, stdout)
 }
 
-func checkWatches(ctx context.Context, w *watch.Watcher, asJSON bool, stdout ui.Stream) error {
+func checkWatches(ctx context.Context, w *watch.Watcher, console *ui.Console, asJSON bool, stdout ui.Stream) error {
 	results, stopped := w.CheckAll(ctx)
+	console.Clear()
 	if results == nil {
 		return stopped
 	}

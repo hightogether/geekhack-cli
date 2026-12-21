@@ -25,9 +25,9 @@ type Fetcher interface {
 
 // Archiver archives threads.
 type Archiver struct {
-	Fetcher Fetcher
-	Store   *store.Store
-	Log     func(format string, args ...any)
+	Fetcher  Fetcher
+	Store    *store.Store
+	Reporter Reporter // may be nil
 }
 
 // Failure is a file that could not be downloaded.
@@ -99,7 +99,7 @@ func (a *Archiver) posts(ctx context.Context, topicID int64, refresh bool, sum *
 		return false, nil, err
 	}
 	if sum.PostsArchived < sum.PostsOnForum && from > 0 {
-		a.log("some posts are missing; reading the whole thread again")
+		a.report().Warn("some posts are missing; reading the whole thread again")
 		if walked, err = a.walk(ctx, topicID, 0, nil, false, sum); err != nil {
 			return false, nil, err
 		}
@@ -114,14 +114,9 @@ func (a *Archiver) posts(ctx context.Context, topicID int64, refresh bool, sum *
 	return complete, walked.opening, nil
 }
 
-func (a *Archiver) log(format string, args ...any) {
-	if a.Log != nil {
-		a.Log(format, args...)
-	}
-}
-
 func (a *Archiver) page(ctx context.Context, topicID int64, offset int) (*parse.Page, error) {
-	a.log("reading topic %d from post %d", topicID, offset+1)
+	step := fmt.Sprintf("reading topic %d from post %d", topicID, offset+1)
+	a.report().Progress(step, step)
 	data, err := a.Fetcher.Page(ctx, fmt.Sprintf("%s?topic=%d.%d", parse.BaseURL, topicID, offset))
 	if err != nil {
 		return nil, err

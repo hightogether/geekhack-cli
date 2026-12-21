@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -27,17 +28,19 @@ func (a *Archiver) download(ctx context.Context, topicID int64, sum *Summary) er
 	if err != nil {
 		return err
 	}
+	// A file can be referenced by several posts.
 	seen := map[int64]bool{}
-	for _, f := range files {
-		if seen[f.ID] {
-			continue
-		}
+	files = slices.DeleteFunc(files, func(f store.File) bool {
+		repeated := seen[f.ID]
 		seen[f.ID] = true
+		return repeated
+	})
+	for i, f := range files {
 		sum.FilesTotal++
 		if f.Status == store.StatusOK && onDisk(a.Store.Dir, f.Path) {
 			continue
 		}
-		if err := a.downloadOne(ctx, topicID, &f); err != nil {
+		if err := a.downloadOne(ctx, topicID, &f, fmt.Sprintf("%d/%d", i+1, len(files))); err != nil {
 			// Stop on an interruption or a block; anything else is this file's problem.
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -45,7 +48,7 @@ func (a *Archiver) download(ctx context.Context, topicID int64, sum *Summary) er
 			if errors.Is(err, parse.ErrBlocked) {
 				return err
 			}
-			a.log("failed: %s: %v", f.URL, err)
+			a.report().Fail(fmt.Sprintf("%s: %v", f.URL, err))
 			f.Status, f.Error, f.Path = store.StatusFailed, err.Error(), ""
 			sum.FilesFailed = append(sum.FilesFailed, Failure{PostID: f.PostID, URL: f.URL, Error: f.Error})
 		} else {
@@ -63,13 +66,17 @@ func onDisk(dir, rel string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func (a *Archiver) downloadOne(ctx context.Context, topicID int64, f *store.File) error {
+func (a *Archiver) downloadOne(ctx context.Context, topicID int64, f *store.File, position string) error {
 	folder := path.Join("files", strconv.FormatInt(topicID, 10))
 	dir := filepath.Join(a.Store.Dir, filepath.FromSlash(folder))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	a.log("downloading %s", f.URL)
+	short := f.URL
+	if f.AttachID != 0 {
+		short = "attach=" + strconv.FormatInt(f.AttachID, 10)
+	}
+	a.report().Progress("downloading "+f.URL, "downloading "+position+"  "+short)
 
 	prefix := strconv.FormatInt(f.AttachID, 10)
 	if f.AttachID == 0 {

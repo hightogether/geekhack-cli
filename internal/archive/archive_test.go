@@ -156,3 +156,27 @@ func TestSafeName(t *testing.T) {
 		}
 	}
 }
+
+type recorder struct{ messages, briefs []string }
+
+func (r *recorder) Progress(message, brief string) {
+	r.messages, r.briefs = append(r.messages, message), append(r.briefs, brief)
+}
+func (r *recorder) Warn(message string) { r.messages = append(r.messages, "warn: "+message) }
+func (r *recorder) Fail(message string) { r.messages = append(r.messages, "fail: "+message) }
+
+func TestReportsProgress(t *testing.T) {
+	a := setup(t, &fakeForum{posts: []int{1, 2}, broken: "/2.png"})
+	r := &recorder{}
+	a.Reporter = r
+	run(t, a)
+	got := strings.Join(r.messages, "\n")
+	want := "reading topic 7 from post 1\ndownloading https://img.test/1.png\n" +
+		"downloading https://img.test/2.png\nfail: https://img.test/2.png: HTTP 404"
+	if got != want {
+		t.Errorf("messages:\n%s", got)
+	}
+	if last := r.briefs[len(r.briefs)-1]; last != "downloading 2/2  https://img.test/2.png" {
+		t.Errorf("brief = %q", last)
+	}
+}

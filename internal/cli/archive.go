@@ -87,14 +87,12 @@ func runArchive(ctx context.Context, args []string, stdout, stderr ui.Stream) er
 		return err
 	}
 	defer s.Close()
-	log := logger(stderr)
-	a := &archive.Archiver{
-		Fetcher: forum.New(forum.Options{UserAgent: userAgent, Log: log}),
-		Store:   s,
-		Log:     log,
-	}
+	console := &ui.Console{Stream: stderr}
+	defer console.Clear()
+	a := newArchiver(s, console)
 
 	sum, runErr := a.Run(ctx, topicID, *refresh)
+	console.Clear()
 	if sum == nil {
 		return runErr
 	}
@@ -143,9 +141,12 @@ func printResult(w io.Writer, st ui.Style, r archiveResult) error {
 	return err
 }
 
-// logger prints one line per message of the work in progress.
-func logger(w io.Writer) func(string, ...any) {
-	return func(format string, args ...any) {
-		fmt.Fprintln(w, safetext.Line(fmt.Sprintf(format, args...)))
+// newArchiver builds an archiver that tells console how it is going.
+func newArchiver(s *store.Store, console *ui.Console) *archive.Archiver {
+	retrying := func(format string, args ...any) { console.Warn(fmt.Sprintf(format, args...)) }
+	return &archive.Archiver{
+		Fetcher:  forum.New(forum.Options{UserAgent: userAgent, Log: retrying}),
+		Store:    s,
+		Reporter: console,
 	}
 }

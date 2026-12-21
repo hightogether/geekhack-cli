@@ -67,7 +67,7 @@ func (a *Archiver) syncPosts(ctx context.Context, topicID int64) (*model.Post, e
 			return nil, err
 		}
 		if !known || saved != first.ReplyNumber {
-			a.log("posts were removed or moved; reading the whole thread again")
+			a.report().Warn("posts were removed or moved; reading the whole thread again")
 			from, page = 0, nil
 		}
 	}

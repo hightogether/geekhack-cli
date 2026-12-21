@@ -41,7 +41,7 @@ func TestForumTextIsCleaned(t *testing.T) {
 	wantClean(t, "archive", archived.String())
 
 	var log strings.Builder
-	logger(&log)("failed: %s: %v", hostile, errors.New(hostile+"\nsecond line"))
+	(&ui.Console{Stream: ui.Stream{Writer: &log}}).Fail(hostile + ": " + hostile + "\nsecond line")
 	wantClean(t, "progress", log.String())
 	if strings.Count(log.String(), "\n") != 1 {
 		t.Errorf("a message took several lines: %q", log.String())
