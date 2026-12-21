@@ -37,38 +37,6 @@ const (
 	exitInterrupted = 130
 )
 
-const usage = `ghk - unofficial, read-only Geekhack archiver
-
-Usage:
-  ghk archive <url|topic-id> [flags]
-  ghk search <text>... [flags]
-  ghk watch add <url|topic-id> [--op]
-  ghk watch list | remove <url|topic-id>
-  ghk watch [flags]
-  ghk version [--json]
-
-Flags of archive:
-  --data-dir DIR     where the archive lives (default ~/ghk-data)
-  --format FORMAT    also export the thread: json or markdown
-  --output FILE      export file (default <data-dir>/exports/topic-<id>.<ext>)
-  --refresh          read every page again and pick up edited posts
-  --json             print the result as JSON
-
-Flags of search (it only reads the archive, never the network):
-  --data-dir DIR     where the archive lives (default ~/ghk-data)
-  --topic ID|URL     only this thread
-  --author NAME      only posts by this user
-  --op               only posts by the thread starter
-  --limit N          how many results, newest first (default 20)
-  --json             print the results as JSON
-  --                 end of flags, for text that starts with a dash
-
-watch checks every followed thread once and exits.
-  --data-dir DIR     where the archive lives (default ~/ghk-data)
-  --op               with add: only report posts by the thread starter
-  --json             print the result as JSON
-`
-
 type usageError struct{ message string }
 
 func (e usageError) Error() string { return e.message }
@@ -97,20 +65,45 @@ func takeNoColor(args []string) (rest []string, noColor bool) {
 
 func run(ctx context.Context, args []string, stdout, stderr ui.Stream) int {
 	err := dispatch(ctx, args, stdout, stderr)
-	if err == nil || errors.Is(err, flag.ErrHelp) {
-		if err != nil {
-			fmt.Fprint(stdout, usage)
+	if err == nil {
+		return exitOK
+	}
+	command := commandOf(args)
+	if errors.Is(err, flag.ErrHelp) {
+		page, ok := commandHelp[command]
+		if !ok {
+			page = overview
 		}
+		printHelp(stdout, stdout.Style, page)
 		return exitOK
 	}
 	// An error may quote the forum or a server.
 	fmt.Fprintln(stderr, stderr.Style.Paint("ghk:", ui.Red), safetext.Block(err.Error()))
 	code := exitCode(ctx, err)
 	if code == exitUsage {
-		fmt.Fprint(stderr, "\n"+usage)
+		help := "ghk help"
+		if command != "" {
+			help += " " + command
+		}
+		fmt.Fprintf(stderr, "Run '%s' for usage.\n", help)
 	}
 	return code
 }
+
+// commandOf returns the command the arguments are about, if it has a help page.
+func commandOf(args []string) string {
+	if len(args) > 1 && isHelp(args[0]) {
+		args = args[1:]
+	}
+	if len(args) > 0 {
+		if _, ok := commandHelp[args[0]]; ok {
+			return args[0]
+		}
+	}
+	return ""
+}
+
+func isHelp(arg string) bool { return arg == "help" || arg == "-h" || arg == "--help" }
 
 func exitCode(ctx context.Context, err error) int {
 	var bad usageError
@@ -146,7 +139,11 @@ func dispatch(ctx context.Context, args []string, stdout, stderr ui.Stream) erro
 		return runWatch(ctx, args[1:], stdout, stderr)
 	case "version":
 		return runVersion(args[1:], stdout)
-	case "help", "-h", "--help":
+	}
+	if isHelp(args[0]) {
+		if len(args) > 1 && !isHelp(args[1]) && commandOf(args) == "" {
+			return usageError{fmt.Sprintf("unknown command %q", args[1])}
+		}
 		return flag.ErrHelp
 	}
 	return usageError{fmt.Sprintf("unknown command %q", args[0])}
