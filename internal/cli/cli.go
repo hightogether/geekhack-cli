@@ -38,6 +38,9 @@ const usage = `ghk - unofficial, read-only Geekhack archiver
 Usage:
   ghk archive <url|topic-id> [flags]
   ghk search <text>... [flags]
+  ghk watch add <url|topic-id> [--op]
+  ghk watch list | remove <url|topic-id>
+  ghk watch [flags]
   ghk version [--json]
 
 Flags of archive:
@@ -55,6 +58,11 @@ Flags of search (it only reads the archive, never the network):
   --limit N          how many results, newest first (default 20)
   --json             print the results as JSON
   --                 end of flags, for text that starts with a dash
+
+watch checks every followed thread once and exits.
+  --data-dir DIR     where the archive lives (default ~/ghk-data)
+  --op               with add: only report posts by the thread starter
+  --json             print the result as JSON
 `
 
 type usageError struct{ message string }
@@ -108,6 +116,8 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return runArchive(ctx, args[1:], stdout, stderr)
 	case "search":
 		return runSearch(ctx, args[1:], stdout, stderr)
+	case "watch":
+		return runWatch(ctx, args[1:], stdout, stderr)
 	case "version":
 		return runVersion(args[1:], stdout)
 	case "help", "-h", "--help":

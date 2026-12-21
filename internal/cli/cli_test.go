@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/model"
+	"github.com/hightogether/geekhack-cli/internal/parse"
 	"github.com/hightogether/geekhack-cli/internal/store"
+	"github.com/hightogether/geekhack-cli/internal/watch"
 )
 
 func TestParseTopic(t *testing.T) {
@@ -43,6 +46,13 @@ func TestUsageAndOutputStreams(t *testing.T) {
 		{[]string{"search", "x", "--limit", "0"}, exitUsage},
 		{[]string{"search", "x", "--topic", "abc"}, exitUsage},
 		{[]string{"search", "x", "--data-dir", t.TempDir()}, exitError},
+		{[]string{"watch", "nope"}, exitUsage},
+		{[]string{"watch", "add"}, exitUsage},
+		{[]string{"watch", "--op"}, exitUsage},
+		{[]string{"watch", "list", "1"}, exitUsage},
+		{[]string{"watch", "list", "--data-dir", t.TempDir()}, exitOK},
+		{[]string{"watch", "--data-dir", t.TempDir()}, exitOK},
+		{[]string{"watch", "remove", "1", "--data-dir", t.TempDir()}, exitError},
 		{[]string{"version", "--json"}, exitOK},
 		{[]string{"help"}, exitOK},
 	}
@@ -82,6 +92,34 @@ func TestSearchCommand(t *testing.T) {
 		args = append([]string{"search", "--data-dir", dir}, args...)
 		if code := Run(ctx, args, &stdout, &stderr); code != exitOK || !strings.Contains(stdout.String(), want) || stderr.Len() != 0 {
 			t.Errorf("%q: code %d, stdout %q, stderr %q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestWatchExitCodes(t *testing.T) {
+	failed := func(errs ...error) []watch.Result {
+		var results []watch.Result
+		for _, err := range errs {
+			results = append(results, watch.Result{Err: err})
+		}
+		return results
+	}
+	for name, c := range map[string]struct {
+		results []watch.Result
+		code    int
+	}{
+		"all fine":       {failed(nil, nil), exitOK},
+		"one failed":     {failed(nil, forum.ErrNetwork), exitNetwork},
+		"same failure":   {failed(parse.ErrNotAccessible, parse.ErrNotAccessible), exitNotFound},
+		"mixed failures": {failed(forum.ErrNetwork, parse.ErrNotAccessible), exitError},
+	} {
+		err := watchError(c.results)
+		code := exitOK
+		if err != nil {
+			code = exitCode(context.Background(), err)
+		}
+		if code != c.code {
+			t.Errorf("%s: code %d, %v", name, code, err)
 		}
 	}
 }
