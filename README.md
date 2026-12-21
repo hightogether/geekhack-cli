@@ -2,4 +2,95 @@
 
 **Unofficial project.** `ghk` is not affiliated with or endorsed by Geekhack.
 
-`ghk` is a read-only command-line tool to archive threads from [geekhack.org](https://geekhack.org).
+`ghk` is a read-only command-line tool that archives threads from
+[geekhack.org](https://geekhack.org): posts in SQLite, images and public
+attachments on disk. It does not browse the forum, log in or post.
+
+## Install
+
+You need Go 1.27 or later. No C compiler is required.
+
+```sh
+git clone https://github.com/hightogether/geekhack-cli.git
+cd geekhack-cli
+go build -o ghk ./cmd/ghk
+```
+
+## Usage
+
+```sh
+ghk archive 114105
+ghk archive "https://geekhack.org/index.php?topic=114105.0" --format markdown
+ghk version
+```
+
+| Flag of `archive` | Meaning |
+|---|---|
+| `--data-dir DIR` | Where the archive lives. Default: `ghk-data` in your home folder. |
+| `--format json\|markdown` | Also export the thread. |
+| `--output FILE` | Export file. Default: `<data-dir>/exports/topic-<id>.<ext>`. |
+| `--refresh` | Read every page again and pick up edited posts. |
+| `--json` | Print the result as JSON. |
+
+Results go to stdout; progress and errors go to stderr.
+
+Running the command again only adds what is new. An interrupted run continues
+where it stopped, and files that failed are tried again. Posts deleted on the
+forum stay in your archive. Edits to posts you already have are only picked up
+with `--refresh`.
+
+A file that cannot be downloaded does not stop the run: it is recorded and listed
+in the summary.
+
+### What gets saved
+
+- Every post: ID, author, dates, subject, content and the original HTML of the
+  post (without the session ID).
+- Images inside posts, including those hosted elsewhere, and public attachments
+  at full size. Signatures, avatars, smileys and theme icons are skipped.
+
+```
+ghk-data/
+  ghk.db          SQLite database
+  files/<topic>/  images and attachments
+  exports/        JSON and Markdown exports
+```
+
+Forum times are shown to guests in US Central time; `ghk` stores them in UTC.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success, even if some files failed |
+| 1 | Other error, including a data folder already in use |
+| 2 | Wrong usage |
+| 3 | Topic missing or not visible without logging in |
+| 4 | Network or server error after retries |
+| 5 | A page did not have the expected structure |
+| 6 | Blocked, or a CAPTCHA was shown |
+| 7 | Fewer posts archived than the forum reports |
+| 130 | Interrupted |
+
+## Request limits
+
+`ghk` is meant to be gentle with the forum:
+
+- At most one request per second to geekhack.org (and to each image host), one
+  at a time. Only one `ghk` process can use a data folder.
+- Errors 429 and 5xx are retried with a growing delay, then it gives up.
+- A block or CAPTCHA stops the run. There is no attempt to get around it.
+- Only the threads you ask for are read. There is no crawling.
+- The User-Agent names the project and links to this repository.
+
+Please respect the forum and its members: posts and pictures belong to their
+authors.
+
+## Development
+
+```sh
+go build ./... && go vet ./... && go test ./...
+```
+
+Tests never use the network. See [NOTES.md](NOTES.md) for how the forum behaves
+and why things are built this way.
