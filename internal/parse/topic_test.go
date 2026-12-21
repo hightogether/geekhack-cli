@@ -124,3 +124,20 @@ func TestMarkdown(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestInlineAttachmentLinks(t *testing.T) {
+	body := `<a href="index.php?action=dlattach;topic=9.0;attach=5">` +
+		`<img src="https://cdn.geekhack.org/Themes/Nostalgia/images/icons/clip.gif" />a.zip</a>`
+	want := "[a.zip](" + AttachmentURL(9, 5) + ")"
+	if got := Markdown(body, nil); got != want {
+		t.Errorf("markdown = %q, want %q", got, want)
+	}
+	page := strings.Replace(readString(t, "topic_quote.html"), `<div class="inner" id="msg_3079480">`, `<div class="inner" id="msg_3079480">`+body, 1)
+	got, err := TopicPage(strings.NewReader(page), fixtureTopic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files := got.Posts[0].Files; len(files) != 1 || files[0].URL != AttachmentURL(9, 5) {
+		t.Errorf("files = %+v", files)
+	}
+}

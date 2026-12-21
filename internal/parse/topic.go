@@ -225,8 +225,13 @@ func files(body, footer *goquery.Selection, topicID int64) []model.FileRef {
 		index[ref.URL] = len(refs)
 		refs = append(refs, ref)
 	}
-	attachment := func(id int64, name string) {
-		add(model.FileRef{URL: AttachmentURL(topicID, id), Kind: model.KindAttachment, AttachID: id, Name: name})
+	// Quotes can embed attachments of other threads; keep the topic of the link.
+	attachment := func(id int64, href, name string) {
+		owner := firstNumber(topicParam, href)
+		if owner == 0 {
+			owner = topicID
+		}
+		add(model.FileRef{URL: AttachmentURL(owner, id), Kind: model.KindAttachment, AttachID: id, Name: name})
 	}
 
 	body.Find(`a[href*="action=dlattach"], img`).Each(func(_ int, s *goquery.Selection) {
@@ -235,7 +240,7 @@ func files(body, footer *goquery.Selection, topicID int64) []model.FileRef {
 			// plain links usually point at other threads.
 			href, _ := s.Attr("href")
 			if id := attachID(href); id != 0 && s.Find("img").Length() > 0 {
-				attachment(id, "")
+				attachment(id, href, "")
 			}
 			return
 		}
@@ -244,7 +249,7 @@ func files(body, footer *goquery.Selection, topicID int64) []model.FileRef {
 		}
 		src, _ := s.Attr("src")
 		if id := attachID(src); id != 0 {
-			attachment(id, "")
+			attachment(id, src, "")
 		} else if s.HasClass("bbc_img") {
 			if u := absoluteURL(src); u != "" {
 				add(model.FileRef{URL: u, Kind: model.KindImage})
@@ -254,7 +259,7 @@ func files(body, footer *goquery.Selection, topicID int64) []model.FileRef {
 	footer.Find(`a[href*="action=dlattach"]`).Each(func(_ int, a *goquery.Selection) {
 		href, _ := a.Attr("href")
 		if id := attachID(href); id != 0 {
-			attachment(id, strings.TrimSpace(a.Text()))
+			attachment(id, href, strings.TrimSpace(a.Text()))
 		}
 	})
 	return refs

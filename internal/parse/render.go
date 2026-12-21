@@ -74,6 +74,11 @@ func hasClass(n *html.Node, class string) bool {
 	return false
 }
 
+// isThemeImage reports whether src is a forum icon rather than post content.
+func isThemeImage(src string) bool {
+	return strings.HasPrefix(src, "https://cdn.geekhack.org/Themes/")
+}
+
 func (r renderer) address(href string) string {
 	u := absoluteURL(href)
 	if u == "" {
@@ -124,6 +129,9 @@ func (r renderer) node(b *strings.Builder, n *html.Node) {
 	case "hr":
 		b.WriteString("\n\n---\n\n")
 	case "img":
+		if isThemeImage(attr(n, "src")) {
+			return
+		}
 		if hasClass(n, "smiley") {
 			b.WriteString(attr(n, "alt"))
 			return
