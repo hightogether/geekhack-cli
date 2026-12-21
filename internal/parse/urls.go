@@ -67,3 +67,9 @@ func absoluteURL(href string) string {
 	}
 	return ""
 }
+
+// PostURL builds the address that opens a thread at one post.
+func PostURL(topicID, postID int64) string {
+	id := strconv.FormatInt(postID, 10)
+	return BaseURL + "?topic=" + strconv.FormatInt(topicID, 10) + ".msg" + id + "#msg" + id
+}

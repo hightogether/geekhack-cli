@@ -1,8 +1,27 @@
 package store
 
-// migrations are applied in order; PRAGMA user_version records how many ran.
-// Later features (watch, new, search with FTS5) add entries here.
-var migrations = []string{`
+import (
+	"context"
+	"database/sql"
+)
+
+type migration func(context.Context, *sql.Tx) error
+
+// migrations are applied in order, each in its own transaction; PRAGMA
+// user_version records how many ran.
+var migrations = []migration{
+	statements(schemaArchive),
+	addSearch,
+}
+
+func statements(query string) migration {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, query)
+		return err
+	}
+}
+
+const schemaArchive = `
 CREATE TABLE topics (
 	id              INTEGER PRIMARY KEY,
 	board_id        INTEGER NOT NULL,
@@ -52,4 +71,4 @@ CREATE TABLE post_files (
 	position INTEGER NOT NULL,
 	PRIMARY KEY (post_id, file_id)
 );
-`}
+`

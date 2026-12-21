@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hightogether/geekhack-cli/internal/model"
+	"github.com/hightogether/geekhack-cli/internal/parse"
 )
 
 // SavePage stores one page of a thread in a single transaction. Known posts are
@@ -65,16 +66,19 @@ func savePost(ctx context.Context, tx *sql.Tx, p model.Post) error {
 	}
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO posts (id, topic_id, reply_number, author_id, author, is_starter, subject,
-			posted_at, posted_at_raw, edited_at, edited_raw, raw_html, body_html, body_text)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			posted_at, posted_at_raw, edited_at, edited_raw, raw_html, body_html, body_text,
+			search_subject, search_text)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			topic_id = excluded.topic_id, reply_number = excluded.reply_number,
 			author_id = excluded.author_id, author = excluded.author, is_starter = excluded.is_starter,
 			subject = excluded.subject, posted_at = excluded.posted_at, posted_at_raw = excluded.posted_at_raw,
 			edited_at = excluded.edited_at, edited_raw = excluded.edited_raw, raw_html = excluded.raw_html,
-			body_html = excluded.body_html, body_text = excluded.body_text`,
+			body_html = excluded.body_html, body_text = excluded.body_text,
+			search_subject = excluded.search_subject, search_text = excluded.search_text`,
 		p.ID, p.TopicID, p.ReplyNumber, p.AuthorID, p.Author, p.IsStarter, p.Subject,
-		p.PostedAt.UTC().Format(timeLayout), p.PostedAtRaw, edited, p.EditedRaw, p.RawHTML, p.BodyHTML, p.BodyText)
+		p.PostedAt.UTC().Format(timeLayout), p.PostedAtRaw, edited, p.EditedRaw, p.RawHTML, p.BodyHTML, p.BodyText,
+		searchSubject(p.ReplyNumber, p.Subject), parse.SearchText(p.BodyHTML))
 	if err != nil {
 		return err
 	}

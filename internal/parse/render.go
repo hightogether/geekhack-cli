@@ -19,12 +19,20 @@ func Markdown(body string, resolve func(url string) string) string {
 	return render(body, renderer{markdown: true, resolve: resolve})
 }
 
+// SearchText is the part of a post body worth searching: what the author wrote,
+// without quoted messages, images or web addresses.
+func SearchText(body string) string {
+	return bareURL.ReplaceAllString(render(body, renderer{search: true}), "")
+}
+
 type renderer struct {
 	markdown bool
+	search   bool
 	resolve  func(string) string
 }
 
 var (
+	bareURL     = regexp.MustCompile(`(?i)\b(?:https?://|www\.)\S+`)
 	blankLines  = regexp.MustCompile(`\n[ \t]*\n(?:[ \t]*\n)+`)
 	spaceRuns   = regexp.MustCompile(`[ \t\r\n\x{a0}]+`)
 	mdSpecials  = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", "&lt;", "#", `\#`)
@@ -74,6 +82,11 @@ func hasClass(n *html.Node, class string) bool {
 	return false
 }
 
+// isQuote reports whether n is part of a quoted message.
+func isQuote(n *html.Node) bool {
+	return n.Data == "blockquote" || hasClass(n, "quoteheader") || hasClass(n, "quotefooter")
+}
+
 // isThemeImage reports whether src is a forum icon rather than post content.
 func isThemeImage(src string) bool {
 	return strings.HasPrefix(src, "https://cdn.geekhack.org/Themes/")
@@ -95,7 +108,7 @@ func (r renderer) address(href string) string {
 
 func (r renderer) link(b *strings.Builder, label, target string) {
 	switch {
-	case target == "":
+	case target == "" || r.search:
 		b.WriteString(label)
 	case r.markdown:
 		if label == "" {
@@ -121,6 +134,10 @@ func (r renderer) node(b *strings.Builder, n *html.Node) {
 	if n.Type != html.ElementNode {
 		return
 	}
+	if r.search && isQuote(n) {
+		b.WriteString("\n")
+		return
+	}
 	switch n.Data {
 	case "script", "style":
 		return
@@ -129,7 +146,7 @@ func (r renderer) node(b *strings.Builder, n *html.Node) {
 	case "hr":
 		b.WriteString("\n\n---\n\n")
 	case "img":
-		if isThemeImage(attr(n, "src")) {
+		if isThemeImage(attr(n, "src")) || r.search && !hasClass(n, "smiley") {
 			return
 		}
 		if hasClass(n, "smiley") {

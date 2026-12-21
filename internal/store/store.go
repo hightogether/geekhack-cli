@@ -46,7 +46,7 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		}
 		return nil, err
 	}
-	if s.db, err = openDB(filepath.Join(dir, "ghk.db"), "busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)"); err != nil {
+	if s.db, err = openArchive(dir); err != nil {
 		s.Close()
 		return nil, err
 	}
@@ -55,6 +55,39 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// ErrNoArchive means a folder holds no archive.
+var ErrNoArchive = errors.New("there is no archive")
+
+// OpenExisting opens an archive for reading. It does not take the process lock,
+// so it works while another ghk is downloading, and it creates nothing.
+func OpenExisting(ctx context.Context, dir string) (*Store, error) {
+	if _, err := os.Stat(filepath.Join(dir, "ghk.db")); errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w in %s; use --data-dir or run ghk archive first", ErrNoArchive, dir)
+	} else if err != nil {
+		return nil, err
+	}
+	s := &Store{Dir: dir}
+	var err error
+	if s.db, err = openArchive(dir); err != nil {
+		return nil, err
+	}
+	version, err := s.version(ctx)
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	if version != len(migrations) {
+		// Upgrading writes to the database, which needs the lock.
+		s.Close()
+		return Open(ctx, dir)
+	}
+	return s, nil
+}
+
+func openArchive(dir string) (*sql.DB, error) {
+	return openDB(filepath.Join(dir, "ghk.db"), "busy_timeout(5000)", "foreign_keys(1)", "journal_mode(WAL)")
 }
 
 func openDB(path string, pragmas ...string) (*sql.DB, error) {
@@ -86,9 +119,15 @@ func (s *Store) Close() error {
 	return errors.Join(errs...)
 }
 
-func (s *Store) migrate(ctx context.Context) error {
+func (s *Store) version(ctx context.Context) (int, error) {
 	var version int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+	err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version)
+	return version, err
+}
+
+func (s *Store) migrate(ctx context.Context) error {
+	version, err := s.version(ctx)
+	if err != nil {
 		return err
 	}
 	if version > len(migrations) {
@@ -96,7 +135,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	for ; version < len(migrations); version++ {
 		err := s.tx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, migrations[version]); err != nil {
+			if err := migrations[version](ctx, tx); err != nil {
 				return err
 			}
 			_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version+1))
