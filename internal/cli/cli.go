@@ -1,0 +1,148 @@
+// Package cli implements the ghk commands. Results go to stdout; progress and
+// errors go to stderr.
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+
+	"github.com/hightogether/geekhack-cli/internal/archive"
+	"github.com/hightogether/geekhack-cli/internal/forum"
+	"github.com/hightogether/geekhack-cli/internal/parse"
+)
+
+// Version of ghk.
+const Version = "0.1.0"
+
+const userAgent = "ghk/" + Version + " (+https://github.com/hightogether/geekhack-cli)"
+
+// Exit codes.
+const (
+	exitOK          = 0
+	exitError       = 1
+	exitUsage       = 2
+	exitNotFound    = 3
+	exitNetwork     = 4
+	exitUnexpected  = 5
+	exitBlocked     = 6
+	exitIncomplete  = 7
+	exitInterrupted = 130
+)
+
+const usage = `ghk - unofficial, read-only Geekhack archiver
+
+Usage:
+  ghk archive <url|topic-id> [flags]
+  ghk version [--json]
+
+Flags of archive:
+  --data-dir DIR     where the archive lives (default ~/ghk-data)
+  --format FORMAT    also export the thread: json or markdown
+  --output FILE      export file (default <data-dir>/exports/topic-<id>.<ext>)
+  --refresh          read every page again and pick up edited posts
+  --json             print the result as JSON
+`
+
+type usageError struct{ message string }
+
+func (e usageError) Error() string { return e.message }
+
+// Run executes a command and returns its exit code.
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	err := dispatch(ctx, args, stdout, stderr)
+	if err == nil || errors.Is(err, flag.ErrHelp) {
+		if err != nil {
+			fmt.Fprint(stdout, usage)
+		}
+		return exitOK
+	}
+	fmt.Fprintln(stderr, "ghk:", err)
+	code := exitCode(ctx, err)
+	if code == exitUsage {
+		fmt.Fprint(stderr, "\n"+usage)
+	}
+	return code
+}
+
+func exitCode(ctx context.Context, err error) int {
+	var bad usageError
+	switch {
+	case errors.As(err, &bad):
+		return exitUsage
+	case ctx.Err() != nil:
+		return exitInterrupted
+	case errors.Is(err, parse.ErrNotAccessible):
+		return exitNotFound
+	case errors.Is(err, parse.ErrBlocked):
+		return exitBlocked
+	case errors.Is(err, parse.ErrUnexpected):
+		return exitUnexpected
+	case errors.Is(err, forum.ErrNetwork):
+		return exitNetwork
+	case errors.Is(err, archive.ErrIncomplete):
+		return exitIncomplete
+	}
+	return exitError
+}
+
+func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 {
+		return usageError{"missing command"}
+	}
+	switch args[0] {
+	case "archive":
+		return runArchive(ctx, args[1:], stdout, stderr)
+	case "version":
+		return runVersion(args[1:], stdout)
+	case "help", "-h", "--help":
+		return flag.ErrHelp
+	}
+	return usageError{fmt.Sprintf("unknown command %q", args[0])}
+}
+
+// parseFlags accepts flags before and after the positional arguments.
+func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
+	fs.SetOutput(io.Discard)
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil, err
+			}
+			return nil, usageError{err.Error()}
+		}
+		if fs.NArg() == 0 {
+			return positional, nil
+		}
+		positional = append(positional, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	return enc.Encode(v)
+}
+
+func runVersion(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("version", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "")
+	rest, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) > 0 {
+		return usageError{"version takes no arguments"}
+	}
+	if *asJSON {
+		return writeJSON(stdout, map[string]string{"version": Version})
+	}
+	_, err = fmt.Fprintln(stdout, "ghk", Version)
+	return err
+}
