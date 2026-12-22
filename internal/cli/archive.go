@@ -149,5 +149,5 @@ func newArchiver(s *store.Store, console *ui.Console) *archive.Archiver {
 // newClient builds a forum client that reports its retries to console.
 func newClient(console *ui.Console) *forum.Client {
 	retrying := func(format string, args ...any) { console.Warn(fmt.Sprintf(format, args...)) }
-	return forum.New(forum.Options{UserAgent: userAgent, Log: retrying})
+	return forum.New(forum.Options{UserAgent: userAgent(), Log: retrying})
 }

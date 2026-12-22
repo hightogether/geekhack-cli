@@ -19,10 +19,13 @@ import (
 	"github.com/hightogether/geekhack-cli/internal/ui"
 )
 
-// Version of ghk.
-const Version = "0.1.0"
+// version of ghk. Published binaries get theirs from the tag: tools/release sets
+// it when linking, so it has to stay a plain string variable.
+var version = "dev"
 
-const userAgent = "ghk/" + Version + " (+https://github.com/hightogether/geekhack-cli)"
+func userAgent() string {
+	return "ghk/" + version + " (+https://github.com/hightogether/geekhack-cli)"
+}
 
 // Exit codes.
 const (
@@ -221,8 +224,8 @@ func runVersion(args []string, stdout io.Writer) error {
 		return usageError{"version takes no arguments"}
 	}
 	if *asJSON {
-		return writeJSON(stdout, map[string]string{"version": Version})
+		return writeJSON(stdout, map[string]string{"version": version})
 	}
-	_, err = fmt.Fprintln(stdout, "ghk", Version)
+	_, err = fmt.Fprintln(stdout, "ghk", version)
 	return err
 }
