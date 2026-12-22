@@ -142,7 +142,7 @@ func (a *Archiver) resume(ctx context.Context, topicID int64) (int, *parse.Page,
 			return 0, nil, err
 		}
 		first := page.Posts[0]
-		known, err := a.Store.HasPost(ctx, first.ID)
+		known, err := a.Store.HasPost(ctx, topicID, first.ID)
 		if err != nil {
 			return 0, nil, err
 		}

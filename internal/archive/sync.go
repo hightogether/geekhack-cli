@@ -62,7 +62,7 @@ func (a *Archiver) syncPosts(ctx context.Context, topicID int64) (*model.Post, e
 	}
 	if from > 0 {
 		first := page.Posts[0]
-		saved, known, err := a.Store.ReplyNumber(ctx, first.ID)
+		saved, known, err := a.Store.ReplyNumber(ctx, topicID, first.ID)
 		if err != nil {
 			return nil, err
 		}

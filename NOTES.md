@@ -42,6 +42,9 @@
 - Resuming starts at the page of the last saved post and steps back while that
   page begins with an unknown post (posts were deleted). If the count is still
   short of the print view, the whole thread is read again.
+- Post IDs are unique in the whole forum, and moderators merge and split threads.
+  A post found in a thread belongs to it from then on, even if it was archived in
+  another one.
 - Image links come from forum members, so private network addresses are refused.
 - The database is versioned with `PRAGMA user_version`. A migration is a Go
   function, so it can rebuild data from the saved HTML.

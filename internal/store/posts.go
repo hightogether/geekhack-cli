@@ -11,7 +11,8 @@ import (
 )
 
 // SavePage stores one page of a thread in a single transaction. Known posts are
-// left alone unless refresh is set.
+// left alone unless refresh is set. A post archived in another thread was moved
+// by a moderator, and follows it here as an added one.
 func (s *Store) SavePage(ctx context.Context, topic model.Topic, posts []model.Post, refresh bool) (added, updated int, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		added, updated = 0, 0
@@ -28,7 +29,7 @@ func (s *Store) SavePage(ctx context.Context, topic model.Topic, posts []model.P
 			return err
 		}
 		for _, p := range posts {
-			known, err := exists(ctx, tx, p.ID)
+			known, err := exists(ctx, tx, topic.ID, p.ID)
 			if err != nil {
 				return err
 			}
@@ -58,9 +59,9 @@ type querier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func exists(ctx context.Context, q querier, postID int64) (bool, error) {
+func exists(ctx context.Context, q querier, topicID, postID int64) (bool, error) {
 	var found bool
-	err := q.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM posts WHERE id = ?)", postID).Scan(&found)
+	err := q.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM posts WHERE id = ? AND topic_id = ?)", postID, topicID).Scan(&found)
 	return found, err
 }
 
@@ -106,15 +107,16 @@ func savePost(ctx context.Context, tx *sql.Tx, p model.Post) error {
 	return nil
 }
 
-// HasPost reports whether a post is already archived.
-func (s *Store) HasPost(ctx context.Context, id int64) (bool, error) {
-	return exists(ctx, s.db, id)
+// HasPost reports whether a post is already archived in a topic.
+func (s *Store) HasPost(ctx context.Context, topicID, postID int64) (bool, error) {
+	return exists(ctx, s.db, topicID, postID)
 }
 
-// ReplyNumber returns the saved reply number of a post, if it is archived.
-func (s *Store) ReplyNumber(ctx context.Context, postID int64) (int, bool, error) {
+// ReplyNumber returns the reply number saved for a post of a topic, if it is
+// archived.
+func (s *Store) ReplyNumber(ctx context.Context, topicID, postID int64) (int, bool, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, "SELECT reply_number FROM posts WHERE id = ?", postID).Scan(&n)
+	err := s.db.QueryRowContext(ctx, "SELECT reply_number FROM posts WHERE id = ? AND topic_id = ?", postID, topicID).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}

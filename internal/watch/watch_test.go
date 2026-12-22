@@ -244,3 +244,26 @@ func TestFailures(t *testing.T) {
 		t.Error("added a thread that does not exist")
 	}
 }
+
+// A moderator merges a thread into another when both are archived.
+func TestMergedThreads(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeForum{threads: map[int][]message{7: thread(1, 2, 5), 8: thread(3, 4)}}
+	w := setup(t, f)
+	add(t, w, 7, false)
+	if _, err := w.Archiver.Run(ctx, 8, false); err != nil {
+		t.Fatal(err)
+	}
+
+	f.threads = map[int][]message{7: thread(1, 2, 3, 4, 5, 6)}
+	if r := check(t, w)[0]; r.Err != nil || !slices.Equal(ids(r), []int64{6}) {
+		t.Fatalf("%+v", r)
+	}
+	sum, err := w.Archiver.Run(ctx, 7, false)
+	if err != nil || sum.PostsArchived != 6 {
+		t.Fatalf("%+v, %v", sum, err)
+	}
+	if n, err := w.Store.CountPosts(ctx, 8); err != nil || n != 0 {
+		t.Errorf("%d posts left in the old thread, %v", n, err)
+	}
+}
