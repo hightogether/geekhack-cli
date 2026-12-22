@@ -41,6 +41,14 @@ Results go to stdout; progress and errors go to stderr. In a terminal, progress
 takes one line that updates, with warnings and failures kept above it; redirected,
 it is one line per message.
 
+Running the command again only adds what is new. An interrupted run continues
+where it stopped, and files that failed are tried again. Posts deleted on the
+forum stay in your archive. Edits to posts you already have are only picked up
+with `--refresh`.
+
+A file that cannot be downloaded does not stop the run: it is recorded and listed
+in the summary.
+
 ### Colors
 
 In a terminal, titles are bold, authors are colored (the thread starter
@@ -64,14 +72,6 @@ as a terminal. `--json` and exported files never have color.
 Text from the forum is cleaned before it is shown: control characters, escape
 sequences and characters that reverse the direction of text are removed, so a
 message cannot take over your terminal.
-
-Running the command again only adds what is new. An interrupted run continues
-where it stopped, and files that failed are tried again. Posts deleted on the
-forum stay in your archive. Edits to posts you already have are only picked up
-with `--refresh`.
-
-A file that cannot be downloaded does not stop the run: it is recorded and listed
-in the summary.
 
 ### Search
 
