@@ -47,6 +47,10 @@
 - Post IDs are unique in the whole forum, and moderators merge and split threads.
   A post found in a thread belongs to it from then on, even if it was archived in
   another one.
+- Many old pictures are on servers that are gone. After 3 files in a row that
+  fail after their retries, the rest of that server are recorded as failed without
+  trying, and a name that does not exist is not retried. With 200 pictures of one
+  such server this saves about half an hour of waiting, or hours if it times out.
 - A 403 from the forum is a block, except for a single file without signs of a
   CAPTCHA: a post can link to a picture nobody may see, and it would stop every
   run at the same place.

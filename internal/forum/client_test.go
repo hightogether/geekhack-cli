@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -145,6 +146,93 @@ func TestForbiddenFiles(t *testing.T) {
 			if errors.Is(err, parse.ErrBlocked) != (last && c.blocked) {
 				t.Errorf("%s: file %d: %v", name, i+1, err)
 			}
+		}
+	}
+}
+
+// answers builds a client whose servers behave as given, by host name.
+func answers(attempts *int, behaviour map[string]func(*http.Request) (*http.Response, error)) *Client {
+	return New(Options{
+		Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			*attempts++
+			return behaviour[r.URL.Hostname()](r)
+		}),
+		Sleep: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+	})
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func respond(status int, body string) func(*http.Request) (*http.Response, error) {
+	return func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	}
+}
+
+func TestServersThatDoNotAnswerAreSkipped(t *testing.T) {
+	const png = "\x89PNG\r\n\x1a\nrest"
+	attempts := 0
+	behaviour := map[string]func(*http.Request) (*http.Response, error){
+		"gone.test": func(*http.Request) (*http.Response, error) {
+			return nil, &net.DNSError{Err: "no such host", Name: "gone.test", IsNotFound: true}
+		},
+		"slow.test":   func(*http.Request) (*http.Response, error) { return nil, errors.New("timeout") },
+		"broken.test": respond(522, ""),
+		"empty.test":  respond(404, ""),
+		"fine.test":   respond(200, png),
+	}
+	c := answers(&attempts, behaviour)
+	download := func(host string) error {
+		_, err := c.Download(context.Background(), "https://"+host+"/a.png", filepath.Join(t.TempDir(), "f"), true)
+		return err
+	}
+	for host, want := range map[string]int{
+		"gone.test":   maxFailures,                     // no such name: trying again is pointless
+		"slow.test":   maxFailures * (fileRetries + 1), // every file is tried again
+		"broken.test": maxFailures * (fileRetries + 1),
+		"empty.test":  20, // it answers, only the files are missing
+		"fine.test":   20,
+	} {
+		attempts = 0
+		for range 20 {
+			if err := download(host); (err == nil) != (host == "fine.test") {
+				t.Errorf("%s: %v", host, err)
+			}
+		}
+		if attempts != want {
+			t.Errorf("%s: %d attempts, want %d", host, attempts, want)
+		}
+	}
+	if err := download("slow.test"); err == nil || !strings.Contains(err.Error(), "skipped") {
+		t.Errorf("err = %v", err)
+	}
+
+	// Only failures in a row count.
+	c = answers(&attempts, behaviour)
+	for range 5 {
+		for range maxFailures - 1 {
+			behaviour["slow.test"] = respond(503, "")
+			download("slow.test")
+		}
+		behaviour["slow.test"] = respond(200, png)
+		if err := download("slow.test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// An interruption says nothing about the server.
+func TestInterruptionIsNotAServerFailure(t *testing.T) {
+	attempts := 0
+	c := answers(&attempts, map[string]func(*http.Request) (*http.Response, error){
+		"a.test": func(*http.Request) (*http.Response, error) { return nil, errors.New("closed") }})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range maxFailures + 1 {
+		if _, err := c.Download(ctx, "https://a.test/a.png", filepath.Join(t.TempDir(), "f"), true); !errors.Is(err, context.Canceled) {
+			t.Errorf("err = %v", err)
 		}
 	}
 }

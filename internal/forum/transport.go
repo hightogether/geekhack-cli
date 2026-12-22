@@ -21,10 +21,7 @@ type throttle struct {
 }
 
 func (t *throttle) RoundTrip(req *http.Request) (*http.Response, error) {
-	server := req.URL.Hostname()
-	if isForum(server) {
-		server = "geekhack.org"
-	}
+	server := serverOf(req.URL)
 	if last, ok := t.last[server]; ok {
 		if wait := defaultInterval - time.Since(last); wait > 0 {
 			if err := t.sleep(req.Context(), wait); err != nil {
