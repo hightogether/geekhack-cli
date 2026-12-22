@@ -14,6 +14,7 @@ var migrations = []migration{
 	addSearch,
 	statements(schemaWatches),
 	statements(schemaBoards),
+	statements(schemaRevisions),
 }
 
 func statements(query string) migration {

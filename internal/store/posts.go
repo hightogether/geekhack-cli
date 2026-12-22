@@ -65,7 +65,11 @@ func exists(ctx context.Context, q querier, topicID, postID int64) (bool, error)
 	return found, err
 }
 
+// savePost adds a post, or replaces it and keeps the previous version.
 func savePost(ctx context.Context, tx *sql.Tx, p model.Post) error {
+	if err := keepRevision(ctx, tx, p); err != nil {
+		return err
+	}
 	var edited any
 	if p.EditedAt != nil {
 		edited = p.EditedAt.UTC().Format(timeLayout)

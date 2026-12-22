@@ -44,8 +44,9 @@ it is one line per message.
 
 Running the command again only adds what is new. An interrupted run continues
 where it stopped, and files that failed are tried again. Posts deleted on the
-forum stay in your archive. Edits to posts you already have are only picked up
-with `--refresh`.
+forum stay in your archive. Edits to replies you already have are only picked up
+with `--refresh`; `watch` also picks up those of the opening post. See
+[Edited posts](#edited-posts) for what happens to the previous text.
 
 A file that cannot be downloaded does not stop the run: it is recorded and listed
 in the summary.
@@ -183,6 +184,19 @@ ghk-data/
 ```
 
 Forum times are shown to guests in US Central time; `ghk` stores them in UTC.
+
+#### Edited posts
+
+When an edited post is saved again, the archive shows the new version and keeps
+the previous one, with its images, in the `post_revisions` table of `ghk.db`.
+`search` and the exports only use the latest version. To read the old ones of a
+post, for example with the `sqlite3` program:
+
+```sh
+sqlite3 ~/ghk-data/ghk.db "SELECT replaced_at, body_text FROM post_revisions WHERE post_id = 3073179"
+```
+
+Versions replaced before this existed cannot be recovered.
 
 ### Exit codes
 

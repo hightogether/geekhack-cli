@@ -62,6 +62,9 @@
   whole thread is read again, once. If several pages were read, the print view is
   checked after all, as a post deleted meanwhile moves another one to a page
   already read.
+- Saving a post again keeps the version it replaces (`post_revisions`), as authors
+  can empty a post and `watch` saves the opening one on every check. Only a
+  change of subject, text or files counts: the saved HTML has view counters.
 - Edits of the opening post are found by comparing subject, text and files with
   the copy last shown, kept in `watches`. "Last Edit" alone is not enough, as SMF
   can omit it for quick edits. Parsed text was identical across two reads of the
