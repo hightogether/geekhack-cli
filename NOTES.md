@@ -88,6 +88,15 @@
   has no ID as old as the newest seen, threads may be missing: it asks for 255,
   and warns if that is still not enough.
 
+## Automatic checks
+
+- `.github/workflows/ci.yml` tests on macOS (ARM), Linux and Windows (Intel). The
+  other three combinations are only compiled.
+- Go comes from the version in `go.mod`. Actions are official ones pinned to a
+  commit, with the version in a comment, and can only read the repository.
+- `.gitattributes` keeps LF line endings, as `gofmt` rejects the CRLF that Git on
+  Windows would write.
+
 ## Interrupted downloads (tried against the forum, December 2026)
 
 Topic 101077 (92 posts, 24 files) was stopped with Ctrl-C and later with

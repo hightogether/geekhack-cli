@@ -235,7 +235,11 @@ authors.
 go build ./... && go vet ./... && go test ./...
 ```
 
-Tests never use the network. See [NOTES.md](NOTES.md) for how the forum behaves
+GitHub runs these checks, `gofmt` and `go mod tidy -diff` on macOS, Linux and
+Windows for every push and pull request to `main`, and builds `ghk` without CGO
+for Intel and ARM on all three.
+
+Tests never contact Geekhack. See [NOTES.md](NOTES.md) for how the forum behaves
 and why things are built this way.
 
 ## License
