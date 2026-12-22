@@ -1,0 +1,2 @@
+# gofmt and the tests expect the same line endings on every system.
+* text=auto eol=lf
