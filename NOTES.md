@@ -90,8 +90,9 @@
 
 ## Automatic checks
 
-- `.github/workflows/ci.yml` tests on macOS (ARM), Linux and Windows (Intel). The
-  other three combinations are only compiled.
+- `.github/workflows/ci.yml` tests on macOS, Linux and Windows, all on Intel. ARM
+  is only compiled. macOS moved from `macos-latest` (ARM) to `macos-26-intel` in
+  December 2026 because GitHub had no free ARM Macs and cancelled every run.
 - Go comes from the version in `go.mod`. Actions are official ones pinned to a
   commit, with the version in a comment, and can only read the repository.
 - `.gitattributes` keeps LF line endings, as `gofmt` rejects the CRLF that Git on
