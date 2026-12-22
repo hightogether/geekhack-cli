@@ -8,6 +8,71 @@ attachments on disk. It does not browse the forum, log in or post.
 
 ## Install
 
+### Download
+
+You do not need Go. Get the archive for your computer and `SHA256SUMS` from the
+[releases page](https://github.com/hightogether/geekhack-cli/releases):
+
+| Computer | Archive ends in |
+|---|---|
+| Mac with Apple silicon (M1 or later) | `macos_arm64.tar.gz` |
+| Mac with Intel | `macos_amd64.tar.gz` |
+| Linux on Intel or AMD | `linux_amd64.tar.gz` |
+| Linux on ARM | `linux_arm64.tar.gz` |
+| Windows on Intel or AMD | `windows_amd64.zip` |
+| Windows on ARM | `windows_arm64.zip` |
+
+Then open a terminal in the folder with both files. The examples use version
+0.1.0: change the names to those of your files. First check that the archive is
+the published one, and delete it if it is not. `ghk version` should print the
+version you downloaded.
+
+**macOS**
+
+```sh
+shasum -a 256 --ignore-missing -c SHA256SUMS    # must say OK
+tar -xzf ghk_0.1.0_macos_arm64.tar.gz
+cd ghk_0.1.0_macos_arm64
+./ghk version
+```
+
+**Linux**
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS    # must say OK
+tar -xzf ghk_0.1.0_linux_amd64.tar.gz
+cd ghk_0.1.0_linux_amd64
+./ghk version
+```
+
+**Windows** (PowerShell)
+
+```powershell
+Get-FileHash ghk_0.1.0_windows_amd64.zip
+Select-String windows_amd64 SHA256SUMS    # must show the same hash; case does not matter
+Expand-Archive ghk_0.1.0_windows_amd64.zip -DestinationPath .
+cd ghk_0.1.0_windows_amd64
+.\ghk.exe version
+```
+
+To run it as `ghk` from any folder, as in the examples below, move the program to
+a folder of your `PATH`.
+
+#### Warnings from macOS and Windows
+
+The programs are not signed with a paid certificate, so your system may stop
+them the first time. Check the hash first, then allow only this program and
+leave the protections of your system on:
+
+- **macOS** says that it could not verify `ghk`. Close the message without moving
+  it to the Trash, open System Settings > Privacy & Security, press **Open
+  Anyway** next to the name of `ghk`, and run it again.
+- **Windows** may show "Windows protected your PC". Press **More info** and then
+  **Run anyway**. If Smart App Control is on, it has no exceptions for a single
+  program: build `ghk` from source instead of turning it off.
+
+### Build from source
+
 You need Go 1.27 or later. No C compiler is required.
 
 ```sh
@@ -15,6 +80,8 @@ git clone https://github.com/hightogether/geekhack-cli.git
 cd geekhack-cli
 go build -o ghk ./cmd/ghk
 ```
+
+`ghk version` says `dev` in the programs you build yourself.
 
 ## Usage
 
@@ -237,7 +304,8 @@ go build ./... && go vet ./... && go test ./...
 
 GitHub runs these checks, `gofmt` and `go mod tidy -diff` on macOS, Linux and
 Windows for every push and pull request to `main`, and builds `ghk` without CGO
-for Intel and ARM on all three.
+for Intel and ARM on all three. It also packs the archives, without publishing
+them; that only happens with a version tag.
 
 Tests never contact Geekhack. See [NOTES.md](NOTES.md) for how the forum behaves
 and why things are built this way.

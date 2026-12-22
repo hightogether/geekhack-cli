@@ -94,9 +94,29 @@
   is only compiled. macOS moved from `macos-latest` (ARM) to `macos-26-intel` in
   December 2026 because GitHub had no free ARM Macs and cancelled every run.
 - Go comes from the version in `go.mod`. Actions are official ones pinned to a
-  commit, with the version in a comment, and can only read the repository.
+  commit, with the version in a comment, and can only read the repository. The
+  exception is the job of `release.yml` that creates the draft.
 - `.gitattributes` keeps LF line endings, as `gofmt` rejects the CRLF that Git on
   Windows would write.
+
+## Published binaries
+
+- Pushing a tag `v*` runs `.github/workflows/release.yml`: the checks of `ci.yml`,
+  then the archives, then a draft release. A person publishes the draft by hand.
+  `ci.yml` also rehearses the packing on every push, without publishing.
+- `go run ./tools/release -tag v1.2.3` writes the six archives and `SHA256SUMS` to
+  `dist/`, which must be empty. It publishes nothing. It uses only the standard
+  library and `go` itself.
+- The version comes from the tag, without the `v`, and is set when linking
+  (`internal/cli.version`); `ghk version` and the User-Agent both use it. The tool
+  runs the binary made for its own system and stops if it says another version.
+- Each archive has the licenses of the libraries in that binary, which differ by
+  system, and of Go, whose runtime is part of it. A library without a license file
+  stops the build.
+- Archives carry no user name or local folder, and are dated by the commit, so
+  the same commit and version of Go give the same files.
+- Binaries are not signed with a paid certificate. The README explains how to
+  allow this one program, never how to turn off a protection.
 
 ## Interrupted downloads (tried against the forum, December 2026)
 
