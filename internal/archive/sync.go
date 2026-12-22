@@ -14,7 +14,8 @@ import (
 //
 // A complete archive needs no print view: if the first post of the last page
 // still has the reply number saved for it, nothing before it is missing, and
-// every later post is read.
+// every later post is read. A post deleted between reading two pages can hide
+// another one, so only then is the print view read too.
 func (a *Archiver) Sync(ctx context.Context, topicID int64) (model.Post, error) {
 	opening, err := a.syncPosts(ctx, topicID)
 	if err != nil {
@@ -74,6 +75,23 @@ func (a *Archiver) syncPosts(ctx context.Context, topicID int64) (*model.Post, e
 	w, err := a.walk(ctx, topicID, from, page, false, sum)
 	if err != nil {
 		return nil, err
+	}
+	if w.pages > 1 {
+		// Until this ends, a later run must not take the archive for complete.
+		if err := a.Store.FinishTopic(ctx, topicID, false, w.lastReply+1); err != nil {
+			return nil, err
+		}
+		written, err := a.printView(ctx, topicID)
+		if err != nil {
+			return nil, err
+		}
+		sum.PostsOnForum = len(written)
+		if sum.missing, err = a.Store.CountMissing(ctx, topicID, written); err != nil {
+			return nil, err
+		}
+		if sum.missing > 0 {
+			return nil, incomplete(sum)
+		}
 	}
 	return w.opening, a.Store.FinishTopic(ctx, topicID, true, w.lastReply+1)
 }

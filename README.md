@@ -136,7 +136,7 @@ exit code is that of the failure, or 1 if threads failed in different ways. A
 block or CAPTCHA stops the whole run.
 
 A quiet thread costs two requests (one if it has a single page), however long it
-is.
+is. One more is made when the new posts take several pages.
 
 Not noticed: edits to replies (use `archive --refresh`), and old posts that a
 moderator moves into a thread, which are saved but not announced.
@@ -195,7 +195,7 @@ Forum times are shown to guests in US Central time; `ghk` stores them in UTC.
 | 4 | Network or server error after retries |
 | 5 | A page did not have the expected structure |
 | 6 | Blocked, or a CAPTCHA was shown |
-| 7 | Fewer posts archived than the forum reports |
+| 7 | Some posts the forum lists could not be archived |
 | 130 | Interrupted |
 
 ## Request limits

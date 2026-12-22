@@ -108,10 +108,20 @@ func readString(t *testing.T, name string) string {
 	return string(b)
 }
 
-func TestPrintPostCount(t *testing.T) {
-	n, err := PrintPostCount(fixture(t, "print_page.html"))
-	if err != nil || n != 3 {
-		t.Fatalf("count = %d, %v", n, err)
+func TestPrintPostDates(t *testing.T) {
+	dates, err := PrintPostDates(fixture(t, "print_page.html"))
+	posts := parseFixture(t, "topic_page.html").Posts // the same ones
+	if err != nil || len(dates) != len(posts) {
+		t.Fatalf("%v, %v", dates, err)
+	}
+	for i, p := range posts {
+		if !dates[i].Equal(p.PostedAt) {
+			t.Errorf("post %d: %s in the print view, %s in the thread", i, dates[i], p.PostedAt)
+		}
+	}
+	changed := strings.Replace(readString(t, "print_page.html"), "Fri, 13 August 2021", "Today", 1)
+	if _, err := PrintPostDates(strings.NewReader(changed)); !errors.Is(err, ErrUnexpected) {
+		t.Errorf("unreadable date: %v", err)
 	}
 }
 

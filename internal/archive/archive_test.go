@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/store"
@@ -24,15 +25,30 @@ type fakeForum struct {
 	requests []string
 	broken   string // URL substring whose download fails
 	stopAt   string // URL substring whose page fails
+	onPage   func(url string)
+}
+
+// date is when the post with an ID was written.
+func date(id int) string {
+	return time.Date(2021, 8, 7, 2, 0, id, 0, time.UTC).Format("Mon, 02 January 2006, 15:04:05")
 }
 
 func (f *fakeForum) Page(_ context.Context, url string) ([]byte, error) {
 	f.requests = append(f.requests, url)
+	if f.onPage != nil {
+		defer f.onPage(url)
+	}
 	if f.stopAt != "" && strings.Contains(url, f.stopAt) {
 		return nil, forum.ErrNetwork
 	}
 	if strings.Contains(url, "printpage") {
-		return []byte(`<dl id="posts">` + strings.Repeat(`<dt class="postheader"></dt>`, len(f.posts)) + `</dl>`), nil
+		var b strings.Builder
+		b.WriteString(`<dl id="posts">`)
+		for _, id := range f.posts {
+			fmt.Fprintf(&b, `<dt class="postheader">Post by: <strong>someone</strong> on <strong>%s</strong></dt>`, date(id))
+		}
+		b.WriteString(`</dl>`)
+		return []byte(b.String()), nil
 	}
 	var offset int
 	if _, err := fmt.Sscanf(url[strings.Index(url, "topic="):], "topic=7.%d", &offset); err != nil {
@@ -55,9 +71,9 @@ func (f *fakeForum) Page(_ context.Context, url string) ([]byte, error) {
 			reply = fmt.Sprintf("Reply #%d ", i)
 		}
 		fmt.Fprintf(&b, `<div class="post_wrapper"><div class="poster"><h4>someone</h4></div><div class="postarea">`+
-			`<div class="keyinfo"><h5><a>Subject</a></h5><div class="smalltext">%son: Sat, 07 August 2021, 02:19:44</div></div>`+
+			`<div class="keyinfo"><h5><a>Subject</a></h5><div class="smalltext">%son: %s</div></div>`+
 			`<div class="post"><div class="inner" id="msg_%d"><img class="bbc_img" src="https://img.test/%d.png"></div></div>`+
-			`</div></div>`, reply, f.posts[i], f.posts[i])
+			`</div></div>`, reply, date(f.posts[i]), f.posts[i], f.posts[i])
 	}
 	b.WriteString(`</form>`)
 	return []byte(b.String()), nil
@@ -142,6 +158,80 @@ func TestResumeAfterInterruption(t *testing.T) {
 	}
 	if f.count("topic=7.0") != 1 { // only the print view
 		t.Errorf("read the first page again: %v", f.requests)
+	}
+}
+
+func has(t *testing.T, a *Archiver, id int64) bool {
+	t.Helper()
+	found, err := a.Store.HasPost(context.Background(), topic, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+// Posts deleted on the forum stay in the archive, and must not make up for
+// others that are missing.
+func TestDeletedPostsDoNotHideMissingOnes(t *testing.T) {
+	f := &fakeForum{posts: []int{10, 20, 30, 40, 50, 60, 70}}
+	a := setup(t, f)
+	run(t, a)
+	f.posts = []int{10, 25, 40, 50, 60, 70} // 20 and 30 removed, 25 moved in
+	if sum := run(t, a); !has(t, a, 25) || sum.PostsArchived != 8 {
+		t.Fatalf("%+v", sum)
+	}
+}
+
+func TestPostDeletedWhileReading(t *testing.T) {
+	f := &fakeForum{posts: []int{1, 2, 3, 4, 5, 6}}
+	f.onPage = func(url string) {
+		if strings.HasSuffix(url, "?topic=7.0") {
+			f.posts = []int{1, 3, 4, 5, 6} // 3 is now in the page already read
+		}
+	}
+	a := setup(t, f)
+	if _, err := a.Run(context.Background(), topic, false); !errors.Is(err, ErrIncomplete) {
+		t.Fatalf("err = %v", err)
+	}
+	f.onPage = nil
+	if run(t, a); !has(t, a, 3) {
+		t.Error("the skipped post was not recovered")
+	}
+}
+
+// Sync has no print view to compare with when it only reads the last page, so
+// an interrupted repair must not look complete.
+func TestInterruptedRepairIsNotComplete(t *testing.T) {
+	f := &fakeForum{posts: []int{10, 20, 30, 40, 50, 60, 70}}
+	a := setup(t, f)
+	run(t, a)
+	f.posts, f.stopAt = []int{10, 25, 40, 50, 60, 70}, "?topic=7.0"
+	if _, err := a.Run(context.Background(), topic, false); !errors.Is(err, forum.ErrNetwork) {
+		t.Fatalf("err = %v", err)
+	}
+	f.stopAt = ""
+	if _, err := a.Sync(context.Background(), topic); err != nil || !has(t, a, 25) {
+		t.Errorf("sync did not finish the repair: %v", err)
+	}
+}
+
+// Reading several pages can skip a post too, so Sync checks them.
+func TestSyncChecksLongReads(t *testing.T) {
+	f := &fakeForum{posts: []int{1, 2}}
+	a := setup(t, f)
+	run(t, a)
+	f.posts = []int{1, 2, 3, 4, 5, 6, 7}
+	f.onPage = func(url string) {
+		if strings.HasSuffix(url, "?topic=7.2") {
+			f.posts = []int{1, 2, 3, 5, 6, 7} // 5 is now in the page already read
+		}
+	}
+	if _, err := a.Sync(context.Background(), topic); !errors.Is(err, ErrIncomplete) {
+		t.Fatalf("err = %v", err)
+	}
+	f.onPage = nil
+	if _, err := a.Sync(context.Background(), topic); err != nil || !has(t, a, 5) {
+		t.Errorf("the skipped post was not recovered: %v", err)
 	}
 }
 

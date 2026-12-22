@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/hightogether/geekhack-cli/internal/forum"
 	"github.com/hightogether/geekhack-cli/internal/model"
@@ -14,8 +15,8 @@ import (
 	"github.com/hightogether/geekhack-cli/internal/store"
 )
 
-// ErrIncomplete means fewer posts were saved than the forum reports.
-var ErrIncomplete = errors.New("the archive has fewer posts than the forum")
+// ErrIncomplete means some posts the forum lists were not saved.
+var ErrIncomplete = errors.New("posts of the forum are missing from the archive")
 
 // Fetcher is the part of forum.Client the archiver needs.
 type Fetcher interface {
@@ -47,6 +48,8 @@ type Summary struct {
 	FilesTotal      int         `json:"files_total"`
 	FilesDownloaded int         `json:"files_downloaded"`
 	FilesFailed     []Failure   `json:"files_failed"`
+
+	missing int // posts on the forum that are not archived
 }
 
 // Run archives a topic. With refresh, every page is read again and saved posts
@@ -70,11 +73,10 @@ func (a *Archiver) Run(ctx context.Context, topicID int64, refresh bool) (*Summa
 }
 
 func incomplete(sum *Summary) error {
-	return fmt.Errorf("%w (%d of %d); run the command again", ErrIncomplete, sum.PostsArchived, sum.PostsOnForum)
+	return fmt.Errorf("%w (%d of %d); run the command again", ErrIncomplete, sum.missing, sum.PostsOnForum)
 }
 
-// posts saves what is missing of a thread and checks the count against the
-// print view. It returns the opening post if its page was read.
+// posts saves what is missing of a thread and checks it against the print view. It returns the opening post if its page was read.
 func (a *Archiver) posts(ctx context.Context, topicID int64, refresh bool, sum *Summary) (bool, *model.Post, error) {
 	from, fetched := 0, (*parse.Page)(nil)
 	if !refresh {
@@ -88,30 +90,50 @@ func (a *Archiver) posts(ctx context.Context, topicID int64, refresh bool, sum *
 		return false, nil, err
 	}
 
-	data, err := a.Fetcher.Page(ctx, parse.BaseURL+"?action=printpage;topic="+strconv.FormatInt(topicID, 10)+".0")
+	written, err := a.printView(ctx, topicID)
 	if err != nil {
 		return false, nil, err
 	}
-	if sum.PostsOnForum, err = parse.PrintPostCount(bytes.NewReader(data)); err != nil {
-		return false, nil, fmt.Errorf("print view: %w", err)
-	}
-	if sum.PostsArchived, err = a.Store.CountPosts(ctx, topicID); err != nil {
+	sum.PostsOnForum = len(written)
+	if sum.missing, err = a.Store.CountMissing(ctx, topicID, written); err != nil {
 		return false, nil, err
 	}
-	if sum.PostsArchived < sum.PostsOnForum && from > 0 {
+	if sum.missing > 0 && from > 0 {
+		// Until this ends, a later run must not take the archive for complete.
+		if err := a.Store.FinishTopic(ctx, topicID, false, sum.PostsOnForum); err != nil {
+			return false, nil, err
+		}
 		a.report().Warn("some posts are missing; reading the whole thread again")
 		if walked, err = a.walk(ctx, topicID, 0, nil, false, sum); err != nil {
 			return false, nil, err
 		}
-		if sum.PostsArchived, err = a.Store.CountPosts(ctx, topicID); err != nil {
+		if sum.missing, err = a.Store.CountMissing(ctx, topicID, written); err != nil {
 			return false, nil, err
 		}
 	}
-	complete := sum.PostsArchived >= sum.PostsOnForum
+	if sum.PostsArchived, err = a.Store.CountPosts(ctx, topicID); err != nil {
+		return false, nil, err
+	}
+	complete := sum.missing == 0
 	if err := a.Store.FinishTopic(ctx, topicID, complete, sum.PostsOnForum); err != nil {
 		return false, nil, err
 	}
 	return complete, walked.opening, nil
+}
+
+// printView reads when each post of a thread was written. It is the only list
+// of the whole thread, so it tells which posts are missing: a count would not,
+// as posts deleted on the forum stay in the archive.
+func (a *Archiver) printView(ctx context.Context, topicID int64) ([]time.Time, error) {
+	data, err := a.Fetcher.Page(ctx, parse.BaseURL+"?action=printpage;topic="+strconv.FormatInt(topicID, 10)+".0")
+	if err != nil {
+		return nil, err
+	}
+	written, err := parse.PrintPostDates(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("print view: %w", err)
+	}
+	return written, nil
 }
 
 func (a *Archiver) page(ctx context.Context, topicID int64, offset int) (*parse.Page, error) {
@@ -157,6 +179,7 @@ func (a *Archiver) resume(ctx context.Context, topicID int64) (int, *parse.Page,
 type walked struct {
 	opening   *model.Post // nil unless the first page was read
 	lastReply int
+	pages     int
 }
 
 // walk saves every page from offset to the end, one transaction per page. page
@@ -179,6 +202,7 @@ func (a *Archiver) walk(ctx context.Context, topicID int64, offset int, page *pa
 		if first := page.Posts[0]; first.ReplyNumber == 0 {
 			w.opening = &first
 		}
+		w.pages++
 		w.lastReply = page.Posts[len(page.Posts)-1].ReplyNumber
 		if page.NextOffset == 0 {
 			return w, nil

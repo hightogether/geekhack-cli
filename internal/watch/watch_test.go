@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hightogether/geekhack-cli/internal/archive"
 	"github.com/hightogether/geekhack-cli/internal/forum"
@@ -21,6 +22,11 @@ type message struct {
 	starter bool
 	body    string
 	edited  string
+}
+
+// date is when the message with an ID was written.
+func date(id int) string {
+	return time.Date(2021, 8, 7, 2, 0, id, 0, time.UTC).Format("Mon, 02 January 2006, 15:04:05")
 }
 
 // fakeForum serves threads of anonymous messages, without any network.
@@ -42,7 +48,13 @@ func (f *fakeForum) Page(_ context.Context, url string) ([]byte, error) {
 	}
 	posts := f.threads[topic]
 	if print {
-		return []byte(`<dl id="posts">` + strings.Repeat(`<dt class="postheader"></dt>`, len(posts)) + `</dl>`), nil
+		var b strings.Builder
+		b.WriteString(`<dl id="posts">`)
+		for _, m := range posts {
+			fmt.Fprintf(&b, `<dt class="postheader">Post by: <strong>member</strong> on <strong>%s</strong></dt>`, date(m.id))
+		}
+		b.WriteString(`</dl>`)
+		return []byte(b.String()), nil
 	}
 	// Like SMF: round down to a page and never go past the last one.
 	offset = min(offset, len(posts)-1)
@@ -67,9 +79,9 @@ func (f *fakeForum) Page(_ context.Context, url string) ([]byte, error) {
 			edited = "Last Edit: " + m.edited
 		}
 		fmt.Fprintf(&b, `<div class="post_wrapper"><div class="poster"><h4>%s</h4>%s</div><div class="postarea">`+
-			`<div class="keyinfo"><h5><a>Subject</a></h5><div class="smalltext">%son: Sat, 07 August 2021, 02:19:44</div></div>`+
+			`<div class="keyinfo"><h5><a>Subject</a></h5><div class="smalltext">%son: %s</div></div>`+
 			`<div class="post"><div class="inner" id="msg_%d">%s</div></div>`+
-			`</div><div class="moderatorbar"><div class="modified">%s</div></div></div>`, author, badge, reply, m.id, m.body, edited)
+			`</div><div class="moderatorbar"><div class="modified">%s</div></div></div>`, author, badge, reply, date(m.id), m.id, m.body, edited)
 	}
 	b.WriteString(`</form>`)
 	return []byte(b.String()), nil

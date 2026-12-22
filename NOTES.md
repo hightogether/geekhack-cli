@@ -5,7 +5,8 @@
 - Thread pages (`topic=ID.OFFSET`, 50 posts each for guests) are the only source
   with post IDs, images and attachments. SMF rounds OFFSET down to a page.
 - The print view (`action=printpage;topic=ID.0`) lists the whole thread in one
-  request, without post IDs or images. It is used to check the post count.
+  request, without post IDs or images, but with the same dates as the thread
+  pages. It is used to find out whether posts are missing.
 - The SMF feed (`action=.xml;type=smf;board=70`) names both the poster and the
   thread starter and filters by board. It truncates bodies and lists recent
   posts, not new threads. The RSS feed has no author.
@@ -40,8 +41,9 @@
 - A page that does not match the expected structure is an error. Reply numbers
   must be consecutive within a page, so a post cannot be skipped unnoticed.
 - Resuming starts at the page of the last saved post and steps back while that
-  page begins with an unknown post (posts were deleted). If the count is still
-  short of the print view, the whole thread is read again.
+  page begins with an unknown post (posts were deleted). If a date of the print
+  view is not in the archive, the whole thread is read again. Counting posts is
+  not enough: deleted ones stay in the archive and would make up for missing ones.
 - Post IDs are unique in the whole forum, and moderators merge and split threads.
   A post found in a thread belongs to it from then on, even if it was archived in
   another one.
@@ -57,7 +59,9 @@
   compressed for 245 posts). A complete archive reads from its last page: if the
   first post there has the reply number saved for it, nothing before it was
   removed or moved, and the last reply number gives the total. Otherwise the
-  whole thread is read again, once.
+  whole thread is read again, once. If several pages were read, the print view is
+  checked after all, as a post deleted meanwhile moves another one to a page
+  already read.
 - Edits of the opening post are found by comparing subject, text and files with
   the copy last shown, kept in `watches`. "Last Edit" alone is not enough, as SMF
   can omit it for quick edits. Parsed text was identical across two reads of the

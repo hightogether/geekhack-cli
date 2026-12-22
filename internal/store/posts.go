@@ -147,6 +147,36 @@ func (s *Store) CountPosts(ctx context.Context, topicID int64) (int, error) {
 	return n, err
 }
 
+// CountMissing returns how many of the posts written at the given times are not
+// archived in a topic. Posts written in the same second are told apart by their
+// number.
+func (s *Store) CountMissing(ctx context.Context, topicID int64, written []time.Time) (int, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT posted_at, COUNT(*) FROM posts WHERE topic_id = ? GROUP BY posted_at", topicID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	archived := map[string]int{}
+	for rows.Next() {
+		var at string
+		var n int
+		if err := rows.Scan(&at, &n); err != nil {
+			return 0, err
+		}
+		archived[at] = n
+	}
+	missing := 0
+	for _, t := range written {
+		at := t.UTC().Format(timeLayout)
+		if archived[at] == 0 {
+			missing++
+			continue
+		}
+		archived[at]--
+	}
+	return missing, rows.Err()
+}
+
 // FinishTopic records the outcome of an archive run.
 func (s *Store) FinishTopic(ctx context.Context, topicID int64, complete bool, onForum int) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE topics SET complete = ?, posts_on_forum = ?, last_run_at = ? WHERE id = ?",
