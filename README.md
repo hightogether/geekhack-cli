@@ -24,6 +24,7 @@ ghk archive "https://geekhack.org/index.php?topic=114105.0" --format markdown
 ghk search solenoid
 ghk watch add 114105
 ghk watch
+ghk new
 ghk version
 ```
 
@@ -140,6 +141,33 @@ is.
 Not noticed: edits to replies (use `archive --refresh`), and old posts that a
 moderator moves into a thread, which are saved but not announced.
 
+### New threads
+
+```sh
+ghk new               # threads created since the last check
+ghk new --board gb    # only Group Buys (ic: only Interest Checks)
+```
+
+It lists the new threads of both boards, newest first, with title, author, date
+and link, ready for `archive` or `watch add`, and exits. It accepts `--data-dir`
+and `--json`. It reads one list per board: threads are not opened or downloaded.
+
+- The first check of a board shows its 5 latest threads; the rest count as seen.
+- An older thread that a moderator moves into a board is marked `(moved here)`.
+  The `MOVED:` notices left behind are not listed.
+- After a long absence it asks for the longest list the forum gives (255
+  threads), and warns if even that may have left some out.
+- A thread is marked as seen only after it is shown.
+
+To check every morning with cron, a few minutes apart from `ghk watch`, as only
+one `ghk` can use a data folder at a time:
+
+```
+15 9 * * * /path/to/ghk new >> "$HOME/ghk-new.log" 2>&1
+```
+
+A board that fails does not stop the other; exit codes are as in `watch`.
+
 ### What gets saved
 
 - Every post: ID, author, dates, subject, content and the original HTML of the
@@ -178,7 +206,8 @@ Forum times are shown to guests in US Central time; `ghk` stores them in UTC.
   at a time. Only one `ghk` process can use a data folder.
 - Errors 429 and 5xx are retried with a growing delay, then it gives up.
 - A block or CAPTCHA stops the run. There is no attempt to get around it.
-- Only the threads you ask for are read. There is no crawling.
+- Only the threads you ask for, and by `new` the list of new threads of two
+  boards, are read. There is no crawling.
 - The User-Agent names the project and links to this repository.
 
 Please respect the forum and its members: posts and pictures belong to their

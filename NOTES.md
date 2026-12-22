@@ -9,6 +9,14 @@
 - The SMF feed (`action=.xml;type=smf;board=70`) names both the poster and the
   thread starter and filters by board. It truncates bodies and lists recent
   posts, not new threads. The RSS feed has no author.
+- The news feed (`action=.xml;sa=news;type=smf;board=70;limit=50`, at most 255)
+  lists the newest threads of a board by creation: topic ID, subject and author
+  as HTML, and creation date. It has no reply count and no locked or sticky flag.
+  About 10 KB compressed for 50 threads.
+- A board page (`board=70.0;sort=first_post;desc`) has reply counts and flags,
+  but only the date of the last post, not of creation. Stickies come first.
+- A thread moved out of a board can leave a new `MOVED: ...` thread behind (SMF
+  behaviour; none was seen in the lists read).
 - A missing or private topic returns HTTP 200 with a login page.
 - Guests see US Central time. Recent posts still show the full date.
 - Without a cookie, links carry `PHPSESSID`.
@@ -36,7 +44,7 @@
   short of the print view, the whole thread is read again.
 - Image links come from forum members, so private network addresses are refused.
 - The database is versioned with `PRAGMA user_version`. A migration is a Go
-  function, so it can rebuild data from the saved HTML. `new` will add more.
+  function, so it can rebuild data from the saved HTML.
 - Search uses an FTS5 index over `posts.search_subject` and `posts.search_text`,
   not `body_text`: quotes repeat other messages, links put words like `index` in
   many posts, and every reply repeats the thread title in its subject. Triggers
@@ -53,6 +61,13 @@
   same pages.
 - New posts are those with a higher post ID than the last one shown, and are only
   marked as seen after they are printed.
+
+- `new` uses the news feed, one request per board. It keeps the IDs of the
+  threads seen (`boards`, `board_topics`). Topic IDs grow with creation, so an
+  unseen ID between seen ones is a thread moved into the board, and one below
+  all of them only came into view because others were deleted. If a full list
+  has no ID as old as the newest seen, threads may be missing: it asks for 255,
+  and warns if that is still not enough.
 
 ## Interrupted downloads (tried against the forum, December 2026)
 
