@@ -13,6 +13,7 @@ var migrations = []migration{
 	statements(schemaArchive),
 	addSearch,
 	statements(schemaWatches),
+	statements(schemaBoards),
 }
 
 func statements(query string) migration {
