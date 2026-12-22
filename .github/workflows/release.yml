@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to create the draft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # build what is published from scratch
+      # It stops if the binary for this system does not say the version of the tag.
+      - run: go run ./tools/release -tag "$GITHUB_REF_NAME"
+      - run: sha256sum --check SHA256SUMS
+        working-directory: dist
+      # A person reviews the draft and publishes it by hand.
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "ghk $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
