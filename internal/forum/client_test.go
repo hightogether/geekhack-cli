@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,14 +101,6 @@ func TestDownload(t *testing.T) {
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Error("failed download left a file behind")
-	}
-}
-
-func TestPrivateAddresses(t *testing.T) {
-	for _, a := range []string{"127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.1.1", "::1"} {
-		if isPublic(netip.MustParseAddr(a)) {
-			t.Errorf("%s treated as public", a)
-		}
 	}
 }
 

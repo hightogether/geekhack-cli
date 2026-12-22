@@ -72,7 +72,7 @@ func New(o Options) *Client {
 		o.Sleep = sleep
 	}
 	if o.Transport == nil {
-		o.Transport = publicTransport()
+		o.Transport = publicTransport(http.ProxyFromEnvironment)
 	}
 	jar, _ := cookiejar.New(nil) // never fails without options
 	return &Client{

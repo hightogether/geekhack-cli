@@ -54,7 +54,9 @@
 - A 403 from the forum is a block, except for a single file without signs of a
   CAPTCHA: a post can link to a picture nobody may see, and it would stop every
   run at the same place.
-- Image links come from forum members, so private network addresses are refused.
+- Image links come from forum members, so private network addresses are refused,
+  also when they are not sent through a proxy that is set up. A proxy looks up
+  names by itself, so behind one only links with a plain address can be checked.
 - The database is versioned with `PRAGMA user_version`. A migration is a Go
   function, so it can rebuild data from the saved HTML.
 - Search uses an FTS5 index over `posts.search_subject` and `posts.search_text`,
