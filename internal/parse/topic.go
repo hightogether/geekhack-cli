@@ -79,10 +79,21 @@ func classify(doc *goquery.Document) error {
 	if strings.Contains(doc.Text(), "missing or off limits to you") {
 		return ErrNotAccessible
 	}
-	if title == "Just a moment..." || doc.Find(".g-recaptcha, .h-captcha, #challenge-form, .cf-turnstile").Length() > 0 {
+	if isChallenge(doc) {
 		return ErrBlocked
 	}
 	return fmt.Errorf("%w: no posts found (page title %q)", ErrUnexpected, title)
+}
+
+func isChallenge(doc *goquery.Document) bool {
+	return strings.TrimSpace(doc.Find("title").First().Text()) == "Just a moment..." ||
+		doc.Find(".g-recaptcha, .h-captcha, #challenge-form, .cf-turnstile").Length() > 0
+}
+
+// IsChallenge reports whether a page is a CAPTCHA or an anti-bot page.
+func IsChallenge(page io.Reader) bool {
+	doc, err := document(page)
+	return err == nil && isChallenge(doc)
 }
 
 // TopicPage parses one page of a thread.

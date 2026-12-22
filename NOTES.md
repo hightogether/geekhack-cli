@@ -47,6 +47,9 @@
 - Post IDs are unique in the whole forum, and moderators merge and split threads.
   A post found in a thread belongs to it from then on, even if it was archived in
   another one.
+- A 403 from the forum is a block, except for a single file without signs of a
+  CAPTCHA: a post can link to a picture nobody may see, and it would stop every
+  run at the same place.
 - Image links come from forum members, so private network addresses are refused.
 - The database is versioned with `PRAGMA user_version`. A migration is a Go
   function, so it can rebuild data from the saved HTML.

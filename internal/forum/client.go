@@ -48,6 +48,8 @@ type Client struct {
 	http  *http.Client
 	log   func(string, ...any)
 	sleep func(context.Context, time.Duration) error
+
+	forbidden bool // the last answer of the forum was a file it refused
 }
 
 // File describes a finished download.
@@ -84,7 +86,7 @@ func New(o Options) *Client {
 // Page fetches a forum page.
 func (c *Client) Page(ctx context.Context, rawURL string) ([]byte, error) {
 	var body []byte
-	err := c.get(ctx, rawURL, pageRetries, func(res *http.Response) error {
+	err := c.get(ctx, rawURL, pageRetries, false, func(res *http.Response) error {
 		var err error
 		body, err = io.ReadAll(io.LimitReader(res.Body, maxPageSize))
 		return err
@@ -98,7 +100,7 @@ func (c *Client) Download(ctx context.Context, rawURL, dest string, wantImage bo
 	var file File
 	part := dest + ".part"
 	defer os.Remove(part)
-	err := c.get(ctx, rawURL, fileRetries, func(res *http.Response) error {
+	err := c.get(ctx, rawURL, fileRetries, true, func(res *http.Response) error {
 		out, err := os.Create(part)
 		if err != nil {
 			return &permanentError{err}
@@ -182,7 +184,7 @@ func (e *permanentError) Unwrap() error { return e.err }
 
 // get runs a GET request and hands successful responses to read, retrying
 // network failures, 429 and 5xx with a growing delay.
-func (c *Client) get(ctx context.Context, rawURL string, retries int, read func(*http.Response) error) error {
+func (c *Client) get(ctx context.Context, rawURL string, retries int, isFile bool, read func(*http.Response) error) error {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return err
@@ -192,7 +194,7 @@ func (c *Client) get(ctx context.Context, rawURL string, retries int, read func(
 	}
 	delay := 2 * time.Second
 	for attempt := 0; ; attempt++ {
-		wait, err := c.try(ctx, rawURL, read)
+		wait, err := c.try(ctx, rawURL, isFile, read)
 		if err == nil {
 			return nil
 		}
@@ -216,7 +218,7 @@ func (c *Client) get(ctx context.Context, rawURL string, retries int, read func(
 }
 
 // try makes one attempt. It returns the delay the server asked for, if any.
-func (c *Client) try(ctx context.Context, rawURL string, read func(*http.Response) error) (time.Duration, error) {
+func (c *Client) try(ctx context.Context, rawURL string, isFile bool, read func(*http.Response) error) (time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, &permanentError{err}
@@ -230,10 +232,13 @@ func (c *Client) try(ctx context.Context, rawURL string, read func(*http.Respons
 	}
 	defer res.Body.Close()
 
-	forum := isForum(res.Request.URL.Hostname())
+	if isForum(res.Request.URL.Hostname()) {
+		if c.blocked(res, isFile) {
+			return 0, &permanentError{fmt.Errorf("%w (HTTP %d)", parse.ErrBlocked, res.StatusCode)}
+		}
+		c.forbidden = res.StatusCode == http.StatusForbidden
+	}
 	switch {
-	case forum && (res.StatusCode == http.StatusForbidden || res.Header.Get("Cf-Mitigated") == "challenge"):
-		return 0, &permanentError{fmt.Errorf("%w (HTTP %d)", parse.ErrBlocked, res.StatusCode)}
 	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500:
 		seconds, _ := strconv.Atoi(res.Header.Get("Retry-After"))
 		return time.Duration(seconds) * time.Second, fmt.Errorf("HTTP %d", res.StatusCode)
@@ -241,6 +246,18 @@ func (c *Client) try(ctx context.Context, rawURL string, read func(*http.Respons
 		return 0, &permanentError{fmt.Errorf("HTTP %d", res.StatusCode)}
 	}
 	return 0, read(res)
+}
+
+// blocked reports whether an answer of the forum means that it is refusing ghk.
+// A single forbidden file does not: members link to pictures nobody may see.
+func (c *Client) blocked(res *http.Response, isFile bool) bool {
+	if res.Header.Get("Cf-Mitigated") == "challenge" {
+		return true
+	}
+	if res.StatusCode != http.StatusForbidden {
+		return false
+	}
+	return !isFile || c.forbidden || parse.IsChallenge(io.LimitReader(res.Body, maxPageSize))
 }
 
 func isForum(host string) bool {

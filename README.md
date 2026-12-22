@@ -219,7 +219,8 @@ Versions replaced before this existed cannot be recovered.
 - At most one request per second to geekhack.org (and to each image host), one
   at a time. Only one `ghk` process can use a data folder.
 - Errors 429 and 5xx are retried with a growing delay, then it gives up.
-- A block or CAPTCHA stops the run. There is no attempt to get around it.
+- A block or CAPTCHA stops the run. There is no attempt to get around it. One
+  file that the forum refuses is listed as failed; two in a row count as a block.
 - Only the threads you ask for, and by `new` the list of new threads of two
   boards, are read. There is no crawling.
 - The User-Agent names the project and links to this repository.

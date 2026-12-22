@@ -111,3 +111,40 @@ func TestPrivateAddresses(t *testing.T) {
 		}
 	}
 }
+
+// One picture that nobody may see is not a block, but a forum that refuses
+// everything is.
+func TestForbiddenFiles(t *testing.T) {
+	const (
+		onForum   = "https://geekhack.org/old/pic.png"
+		elsewhere = "https://images.example.com/pic.png"
+		png       = "\x89PNG\r\n\x1a\nrest"
+	)
+	forbidden, picture := reply{status: 403}, reply{status: 200, body: png}
+	challenge := reply{status: 403, body: "<html><head><title>Just a moment...</title></head></html>"}
+	mitigated := reply{status: 403, header: map[string]string{"Cf-Mitigated": "challenge"}}
+	for name, c := range map[string]struct {
+		urls    []string
+		replies []reply
+		blocked bool // whether the last file means a block
+	}{
+		"one":              {[]string{onForum}, []reply{forbidden}, false},
+		"two in a row":     {[]string{onForum, onForum}, []reply{forbidden, forbidden}, true},
+		"one in between":   {[]string{onForum, onForum, onForum}, []reply{forbidden, picture, forbidden}, false},
+		"missing between":  {[]string{onForum, onForum, onForum}, []reply{forbidden, {status: 404}, forbidden}, false},
+		"another server":   {[]string{onForum, elsewhere, onForum}, []reply{forbidden, picture, forbidden}, true},
+		"not on the forum": {[]string{elsewhere, elsewhere, elsewhere}, []reply{forbidden, forbidden, forbidden}, false},
+		"challenge page":   {[]string{onForum}, []reply{challenge}, true},
+		"challenge header": {[]string{onForum}, []reply{mitigated}, true},
+	} {
+		var slept []time.Duration
+		client := newClient(&fake{replies: c.replies}, &slept)
+		for i, u := range c.urls {
+			_, err := client.Download(context.Background(), u, filepath.Join(t.TempDir(), "f"), true)
+			last := i == len(c.urls)-1
+			if errors.Is(err, parse.ErrBlocked) != (last && c.blocked) {
+				t.Errorf("%s: file %d: %v", name, i+1, err)
+			}
+		}
+	}
+}
