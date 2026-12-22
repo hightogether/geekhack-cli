@@ -73,3 +73,18 @@ func PostURL(topicID, postID int64) string {
 	id := strconv.FormatInt(postID, 10)
 	return BaseURL + "?topic=" + strconv.FormatInt(topicID, 10) + ".msg" + id + "#msg" + id
 }
+
+// TopicURL builds the address of a thread.
+func TopicURL(topicID int64) string {
+	return BaseURL + "?topic=" + strconv.FormatInt(topicID, 10) + ".0"
+}
+
+// NewTopicsURL builds the address of the feed with the newest threads of a board.
+func NewTopicsURL(boardID int64, limit int) string {
+	return BaseURL + "?action=.xml;sa=news;type=smf;board=" + strconv.FormatInt(boardID, 10) + ";limit=" + strconv.Itoa(limit)
+}
+
+// BoardURL builds the address of a board listed by creation date.
+func BoardURL(boardID int64) string {
+	return BaseURL + "?board=" + strconv.FormatInt(boardID, 10) + ".0;sort=first_post;desc"
+}

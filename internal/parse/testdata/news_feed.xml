@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<smf:xml-feed xmlns:smf="http://www.simplemachines.org/" xmlns="http://www.simplemachines.org/xml/news" xml:lang="en-US">
+	<article>
+		<time>Mon, 21 December 2026, 08:46:57</time>
+		<id>903</id>
+		<subject><![CDATA[[IC]]>&#093;<![CDATA[ Sample 65% &amp; friends &#12304;v2&#12305;]]></subject>
+		<body><![CDATA[<div align="center">Sample text</div>]]></body>
+		<poster>
+			<name><![CDATA[user_one]]></name>
+			<id>11</id>
+			<link>https://geekhack.org/index.php?action=profile;u=11</link>
+		</poster>
+		<topic>903</topic>
+		<board>
+			<name><![CDATA[Interest Checks]]></name>
+			<id>132</id>
+			<link>https://geekhack.org/index.php?board=132.0</link>
+		</board>
+		<link>https://geekhack.org/index.php?topic=903.0</link>
+	</article>
+	<article>
+		<time>Tue, 07 July 2026, 23:30:00</time>
+		<id>902</id>
+		<subject><![CDATA[MOVED: Sample keycap set]]></subject>
+		<body><![CDATA[This topic has been moved to another board.]]></body>
+		<poster>
+			<name><![CDATA[José Sample]]></name>
+			<id>0</id>
+		</poster>
+		<topic>902</topic>
+	</article>
+</smf:xml-feed>

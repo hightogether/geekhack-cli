@@ -45,3 +45,15 @@ type FileRef struct {
 	AttachID int64  // 0 for external images
 	Name     string // empty when the page does not give one
 }
+
+// NewTopic is a thread as the list of new threads of a board gives it.
+type NewTopic struct {
+	ID        int64     `json:"topic_id"`
+	Title     string    `json:"title"`
+	Author    string    `json:"author"`
+	AuthorID  int64     `json:"author_id,omitempty"` // 0 for guests and deleted accounts
+	CreatedAt time.Time `json:"created_at"`
+	URL       string    `json:"url"`
+	MovedHere bool      `json:"moved_here,omitempty"` // older than threads already seen
+	Redirect  bool      `json:"-"`                    // the notice of a thread moved away
+}
