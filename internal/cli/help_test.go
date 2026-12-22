@@ -14,6 +14,7 @@ func TestHelp(t *testing.T) {
 		"--refresh":                           {"archive", "--help"},
 		"ghk watch add <url|topic-id> [--op]": {"watch", "add", "-h"},
 		"ghk version [flags]":                 {"help", "version"},
+		"ghk new [--board gb|ic] [flags]":     {"help", "new"},
 	} {
 		var plain, stderr strings.Builder
 		code := Run(context.Background(), args, &plain, &stderr)

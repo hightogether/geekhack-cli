@@ -44,6 +44,7 @@ var overview = helpPage{
 			{name: "watch add", args: "<url|topic-id>", text: "follow a thread"},
 			{name: "watch list", text: "show the followed threads"},
 			{name: "watch remove", args: "<url|topic-id>", text: "stop following"},
+			{name: "new", text: "list the new Group Buy and Interest Check threads"},
 			{name: "version", text: "print the version"},
 		}},
 		{"Common flags:", commonRows},
@@ -81,6 +82,13 @@ var commandHelp = map[string]helpPage{
 		about: "Follow threads. 'ghk watch' checks each of them once and exits.",
 		sections: []helpSection{flagSection(
 			helpRow{name: "--op", text: "with add: only report posts by the thread starter"},
+		)},
+	},
+	"new": {
+		usage: []string{"ghk new [--board gb|ic] [flags]"},
+		about: "List the threads created since the last check, newest first, and exit.",
+		sections: []helpSection{flagSection(
+			helpRow{name: "--board", args: "gb|ic", text: "only Group Buys or Interest Checks", note: "(default both)"},
 		)},
 	},
 	"version": {

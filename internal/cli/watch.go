@@ -154,30 +154,14 @@ func checkWatches(ctx context.Context, w *watch.Watcher, console *ui.Console, as
 	return watchError(results)
 }
 
-// watchError sums up the failed topics. It keeps the kind of the failure, and
-// so the exit code, when they all failed the same way.
 func watchError(results []watch.Result) error {
-	var first error
-	failed, mixed := 0, false
+	var failures []error
 	for _, r := range results {
-		if r.Err == nil {
-			continue
-		}
-		failed++
-		if first == nil {
-			first = r.Err
-		} else if exitCode(context.Background(), r.Err) != exitCode(context.Background(), first) {
-			mixed = true
+		if r.Err != nil {
+			failures = append(failures, r.Err)
 		}
 	}
-	if failed == 0 {
-		return nil
-	}
-	summary := fmt.Sprintf("%d of %d topics failed", failed, len(results))
-	if mixed {
-		return errors.New(summary)
-	}
-	return fmt.Errorf("%s: %w", summary, first)
+	return sumFailures(failures, len(results), "topics")
 }
 
 func printReport(w io.Writer, st ui.Style, r watchReport) error {

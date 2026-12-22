@@ -90,6 +90,21 @@ func run(ctx context.Context, args []string, stdout, stderr ui.Stream) int {
 	return code
 }
 
+// sumFailures sums up the parts of a run that failed. It keeps the kind of the
+// failure, and so the exit code, when they all failed the same way.
+func sumFailures(failures []error, total int, noun string) error {
+	if len(failures) == 0 {
+		return nil
+	}
+	summary := fmt.Sprintf("%d of %d %s failed", len(failures), total, noun)
+	for _, err := range failures[1:] {
+		if exitCode(context.Background(), err) != exitCode(context.Background(), failures[0]) {
+			return errors.New(summary)
+		}
+	}
+	return fmt.Errorf("%s: %w", summary, failures[0])
+}
+
 // commandOf returns the command the arguments are about, if it has a help page.
 func commandOf(args []string) string {
 	if len(args) > 1 && isHelp(args[0]) {
@@ -137,6 +152,8 @@ func dispatch(ctx context.Context, args []string, stdout, stderr ui.Stream) erro
 		return runSearch(ctx, args[1:], stdout, stderr)
 	case "watch":
 		return runWatch(ctx, args[1:], stdout, stderr)
+	case "new":
+		return runNew(ctx, args[1:], stdout, stderr)
 	case "version":
 		return runVersion(args[1:], stdout)
 	}

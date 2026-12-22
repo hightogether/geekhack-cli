@@ -10,6 +10,7 @@ import (
 
 	"github.com/hightogether/geekhack-cli/internal/archive"
 	"github.com/hightogether/geekhack-cli/internal/model"
+	"github.com/hightogether/geekhack-cli/internal/newtopics"
 	"github.com/hightogether/geekhack-cli/internal/store"
 	"github.com/hightogether/geekhack-cli/internal/ui"
 	"github.com/hightogether/geekhack-cli/internal/watch"
@@ -57,6 +58,16 @@ func TestForumTextIsCleaned(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantClean(t, "watch", report.String())
+
+	var boards strings.Builder
+	err = printNew(&boards, ui.Style{}, newReport{Boards: []newtopics.Result{
+		{Name: "Group Buys", Topics: []model.NewTopic{{Title: hostile, Author: hostile, URL: hostile}}},
+		{Name: "Interest Checks", Error: hostile},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantClean(t, "new", boards.String())
 
 	var list strings.Builder
 	if err := printWatches(&list, ui.Style{}, []store.Watch{{TopicID: 1, Title: hostile, LastError: hostile}}); err != nil {

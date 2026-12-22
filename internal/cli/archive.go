@@ -143,10 +143,11 @@ func printResult(w io.Writer, st ui.Style, r archiveResult) error {
 
 // newArchiver builds an archiver that tells console how it is going.
 func newArchiver(s *store.Store, console *ui.Console) *archive.Archiver {
+	return &archive.Archiver{Fetcher: newClient(console), Store: s, Reporter: console}
+}
+
+// newClient builds a forum client that reports its retries to console.
+func newClient(console *ui.Console) *forum.Client {
 	retrying := func(format string, args ...any) { console.Warn(fmt.Sprintf(format, args...)) }
-	return &archive.Archiver{
-		Fetcher:  forum.New(forum.Options{UserAgent: userAgent, Log: retrying}),
-		Store:    s,
-		Reporter: console,
-	}
+	return forum.New(forum.Options{UserAgent: userAgent, Log: retrying})
 }

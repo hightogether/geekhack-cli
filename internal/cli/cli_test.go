@@ -53,6 +53,8 @@ func TestUsageAndOutputStreams(t *testing.T) {
 		{[]string{"watch", "list", "--data-dir", t.TempDir()}, exitOK},
 		{[]string{"watch", "--data-dir", t.TempDir()}, exitOK},
 		{[]string{"watch", "remove", "1", "--data-dir", t.TempDir()}, exitError},
+		{[]string{"new", "extra"}, exitUsage},
+		{[]string{"new", "--board", "x"}, exitUsage},
 		{[]string{"version", "--json"}, exitOK},
 		{[]string{"help"}, exitOK},
 	}
